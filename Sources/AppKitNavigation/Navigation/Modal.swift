@@ -283,8 +283,12 @@
       transaction: UITransaction,
       didEnd: @escaping @MainActor () -> Void
     ) {
-      let window = content._appKitNavigationWindow
-      nonisolated(unsafe) let content = content
+      guard let presentableContent = content.presentableContent() else {
+        didEnd()
+        return
+      }
+      let window = presentableContent.appKitNavigationWindow
+      nonisolated(unsafe) let modalContent = presentableContent
       ModalStack.startLoop {
         guard !ModalStack.takeEndRequest(for: window) else {
           // NB: Ended before it got to run.
@@ -301,7 +305,7 @@
             }
           }
         }
-        content._appKitNavigationRunModal()
+        modalContent.appKitNavigationRunModal()
         closeObserver.invalidate()
         ModalStack.modalDidEnd(window)
         // NB: Ending a modal loop does not take its window off screen. Alerts and panels order
@@ -314,7 +318,9 @@
     }
 
     func end(_ content: Content, transaction: UITransaction) {
-      ModalStack.end(content._appKitNavigationWindow) {
+      // NB: Content that could not be shown has already ended.
+      guard let presentableContent = content as? any PresentableWindowBackedContent else { return }
+      ModalStack.end(presentableContent.appKitNavigationWindow) {
         NSApplication.shared.stopModal()
       }
     }

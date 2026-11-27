@@ -1,5 +1,6 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   import AppKit
+  import AppKitNavigation
   import XCTest
 
   // NB: The presentation tests are synchronous XCTest methods on purpose. They wait by spinning
@@ -170,5 +171,23 @@
   @MainActor
   final class WeakReference<Object: AnyObject> {
     weak var object: Object?
+  }
+
+  /// Content of a type conformed to `WindowBackedContent` outside AppKitNavigation, which the
+  /// library does not know how to show.
+  @MainActor
+  final class UnsupportedWindowBackedContent: WindowBackedContent {}
+
+  extension XCTestCase {
+    /// Expects `body` to report that content of type `UnsupportedWindowBackedContent` could not be
+    /// shown, and fails if it does not.
+    @MainActor
+    func expectUnsupportedContentIssue(_ body: () -> Void) {
+      let options = XCTExpectedFailure.Options()
+      options.issueMatcher = { issue in
+        issue.compactDescription.contains("'UnsupportedWindowBackedContent' could not be shown")
+      }
+      XCTExpectFailure("Unsupported content reports an issue", options: options, failingBlock: body)
+    }
   }
 #endif

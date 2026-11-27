@@ -169,12 +169,12 @@
       transaction: UITransaction,
       didEnd: @escaping @MainActor () -> Void
     ) {
-      guard let parentWindow else {
+      guard let parentWindow, let presentableContent = content.presentableContent() else {
         didEnd()
         return
       }
-      let sheetWindow = content._appKitNavigationWindow
-      content._appKitNavigationBeginSheet(attachedTo: parentWindow) {
+      let sheetWindow = presentableContent.appKitNavigationWindow
+      presentableContent.appKitNavigationBeginSheet(attachedTo: parentWindow) {
         // NB: The completion handler runs as the sheet starts to leave, while it is still on
         //     screen.
         _ = RunLoopWait.until({ !sheetWindow.isVisible }, then: didEnd)
@@ -182,7 +182,9 @@
     }
 
     func end(_ content: Content, transaction: UITransaction) {
-      let sheetWindow = content._appKitNavigationWindow
+      // NB: Content that could not be shown has already ended.
+      guard let presentableContent = content as? any PresentableWindowBackedContent else { return }
+      let sheetWindow = presentableContent.appKitNavigationWindow
       // NB: A sheet still queued behind another one has no sheet parent yet.
       (sheetWindow.sheetParent ?? parentWindow)?.endSheet(sheetWindow)
     }

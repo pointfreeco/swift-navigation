@@ -294,5 +294,26 @@
         "Cancelling the panel did not end the sheet"
       )
     }
+
+    // MARK: - Unsupported content
+
+    @MainActor
+    func testContentOfAnUnsupportedTypeReportsAnIssueAndWritesFalseBack() {
+      let host = makeHost()
+      @UIBinding var isPresented = false
+      var dismissCount = 0
+      host.window.sheet(isPresented: $isPresented, onDismiss: { dismissCount += 1 }) {
+        UnsupportedWindowBackedContent()
+      }
+
+      expectUnsupportedContentIssue {
+        isPresented = true
+        _ = waitUntil { !isPresented }
+      }
+
+      XCTAssertFalse(isPresented, "Content that could not be shown did not write 'false' back")
+      XCTAssertEqual(dismissCount, 1, "'onDismiss' did not run exactly once")
+      XCTAssertNil(host.window.attachedSheet, "A sheet was attached for unsupported content")
+    }
   }
 #endif
