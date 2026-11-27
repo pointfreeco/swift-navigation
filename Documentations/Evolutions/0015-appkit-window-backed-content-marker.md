@@ -1,13 +1,13 @@
-# Draft - 去掉 `WindowBackedContent` 的全部要求
+# 0015 - 去掉 `WindowBackedContent` 的全部要求
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-11-27
 - **最后更新**: 2026-11-27
 - **所属愿景**: 无
 - **关联提案**: [0005](0005-appkit-presentation-redesign.md)（设计了这个协议和它的三个要求）、[0006](0006-appkit-window-backed-content.md)（把它从 `ModalContent` 改名为现在的名字）
-- **实现分支 / PR**: `appkit-window-backed-content-marker`
-- **配套文档**: 不需要——见决策日志
+- **实现分支 / PR**: `appkit-window-backed-content-marker`，已合进 `main`
+- **配套文档**: 无——见决策日志
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -208,3 +208,5 @@ Only 'NSWindow', its subclasses such as the save and open panels, and 'NSAlert' 
 | 2026-11-27 | Accepted | 用户批准去掉全部要求、改在运行时分派，接受失去编译期检查 |
 | 2026-11-27 | 库外遵循的类型报告 issue 并当作立即结束，不崩溃 | 与本库其他误用的处理方式一致；`begin` 里直接 `didEnd()` 是通用层已支持的路径 |
 | 2026-11-27 | 内部协议的要求保留 `appKitNavigation` 前缀 | 去掉前缀会与 `NSSavePanel.runModal()`、`NSAlert.window` 等 AppKit 成员撞名 |
+| 2026-11-27 | 实现完成，没有偏离方案 | Xcode 27.2、macOS 27.2 上跑 `swift test --filter AppKitNavigationTests`，退出码 0：XCTest 77 条、Swift Testing 75 条全部通过（2 条 known issue 是 `CommonControlBindingTests` 原有的 `withKnownIssue`），两条新测试确认报告的正是这条 issue。没有另跑带 AppKitPlus trait 的构建，改动的三个文件不在 trait 条件里；没有生成 DocC，文档注释里的符号链接没变 |
+| 2026-11-27 | Implemented，编号 0015，落地到 `main` | 用户看过后要求收尾；合并后的代码与测过的功能分支相同。文档判断：不需要使用指南，调用方要知道的只有「只支持窗口、面板和 alert」，已写在协议的文档注释里；不需要实现说明，内部协议与转换的理由写在本提案和代码注释里；没有新术语 |

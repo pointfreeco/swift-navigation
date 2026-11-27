@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 去掉 WindowBackedContent 的全部要求</title>
+<title>0015 - 去掉 WindowBackedContent 的全部要求</title>
 <style>
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    Copy this whole <style> block verbatim. Page-specific rules, if any, go only
@@ -160,14 +160,14 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 去掉 <code>WindowBackedContent</code> 的全部要求</h1>
+  <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">0015</span></p>
+  <h1><span class="proposal-number">0015</span> 去掉 <code>WindowBackedContent</code> 的全部要求</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-11-27</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>实现分支</dt><dd><code>appkit-window-backed-content-marker</code></dd></div>
-    <div><dt>原文</dt><dd><code>draft-appkit-window-backed-content-marker.md</code></dd></div>
+    <div><dt>实现分支</dt><dd><code>appkit-window-backed-content-marker</code>，已合进 <code>main</code></dd></div>
+    <div><dt>原文</dt><dd><code>0015-appkit-window-backed-content-marker.md</code></dd></div>
   </dl>
 </header>
 
@@ -400,7 +400,7 @@ not supported.</code></pre>
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>4 条，最近一条：内部协议的要求保留 appKitNavigation 前缀</summary>
+    <summary>6 条，最近一条：Implemented，编号 0015，落地到 main</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -410,6 +410,8 @@ not supported.</code></pre>
           <tr><td class="numeric">2026-11-27</td><td>Accepted</td><td>用户批准去掉全部要求、改在运行时分派，接受失去编译期检查</td></tr>
           <tr><td class="numeric">2026-11-27</td><td>库外遵循的类型报告 issue 并当作立即结束，不崩溃</td><td>与本库其他误用的处理方式一致；<code>begin</code> 里直接 <code>didEnd()</code> 是通用层已支持的路径</td></tr>
           <tr><td class="numeric">2026-11-27</td><td>内部协议的要求保留 <code>appKitNavigation</code> 前缀</td><td>去掉前缀会与 <code>NSSavePanel.runModal()</code>、<code>NSAlert.window</code> 等 AppKit 成员撞名</td></tr>
+          <tr><td class="numeric">2026-11-27</td><td>实现完成，没有偏离方案</td><td>Xcode 27.2、macOS 27.2 上跑 <code>swift test --filter AppKitNavigationTests</code>，退出码 0：XCTest 77 条、Swift Testing 75 条全部通过（2 条 known issue 是 <code>CommonControlBindingTests</code> 原有的 <code>withKnownIssue</code>），两条新测试确认报告的正是这条 issue。没有另跑带 AppKitPlus trait 的构建，改动的三个文件不在 trait 条件里；没有生成 DocC，文档注释里的符号链接没变</td></tr>
+          <tr><td class="numeric">2026-11-27</td><td>Implemented，编号 0015，落地到 <code>main</code></td><td>用户看过后要求收尾；合并后的代码与测过的功能分支相同。文档判断：不需要使用指南，调用方要知道的只有「只支持窗口、面板和 alert」，已写在协议的文档注释里；不需要实现说明，内部协议与转换的理由写在本提案和代码注释里；没有新术语</td></tr>
         </tbody>
       </table>
       </div>

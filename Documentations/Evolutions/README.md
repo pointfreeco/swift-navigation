@@ -20,4 +20,4 @@
 | 0012 | [去掉 AppKitNavigationShim：不再交换系统方法](0012-appkit-remove-shim.md) | Implemented |
 | 0013 | [macOS 示例改用侧边栏外壳与系统设置式排版](0013-appkit-examples-redesign.md) | Implemented |
 | 0014 | [把 macOS 下限提到 14](0014-raise-macos-minimum.md) | Implemented |
-| draft | [去掉 `WindowBackedContent` 的全部要求](draft-appkit-window-backed-content-marker.md) | In Progress |
+| 0015 | [去掉 `WindowBackedContent` 的全部要求](0015-appkit-window-backed-content-marker.md) | Implemented |
