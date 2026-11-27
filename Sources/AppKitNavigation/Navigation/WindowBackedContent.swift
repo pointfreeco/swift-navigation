@@ -10,33 +10,59 @@
   /// ``ObjectiveC/NSObject/modal(isPresented:onDismiss:content:)`` to run it as a modal.
   /// `NSWindow`, and through it every panel, conforms, as does `NSAlert`.
   ///
-  /// The requirements are implementation details of AppKitNavigation. Conforming other types is not
-  /// supported.
+  /// The protocol has no requirements: AppKitNavigation knows how to show each of these types.
+  /// Conforming other types is not supported; presenting one reports an issue and shows nothing.
   @MainActor
-  public protocol WindowBackedContent: AnyObject {
+  public protocol WindowBackedContent: AnyObject {}
+
+  extension NSWindow: WindowBackedContent {}
+
+  extension NSAlert: WindowBackedContent {}
+
+  /// Content that AppKitNavigation knows how to attach as a sheet and run as a modal.
+  ///
+  /// Only the types that conform to ``WindowBackedContent`` inside AppKitNavigation conform to
+  /// this protocol.
+  @MainActor
+  protocol PresentableWindowBackedContent: WindowBackedContent {
     /// The window that shows the content.
-    @_documentation(visibility: private)
-    var _appKitNavigationWindow: NSWindow { get }
+    var appKitNavigationWindow: NSWindow { get }
 
     /// Attaches the content to `parentWindow` as a sheet, and calls `completionHandler` once the
     /// sheet has ended.
-    @_documentation(visibility: private)
-    func _appKitNavigationBeginSheet(
+    func appKitNavigationBeginSheet(
       attachedTo parentWindow: NSWindow,
       completionHandler: @escaping @MainActor () -> Void
     )
 
     /// Runs the content in an application-modal loop, and returns once the loop has ended.
-    @_documentation(visibility: private)
-    func _appKitNavigationRunModal()
+    func appKitNavigationRunModal()
   }
 
-  extension NSWindow: WindowBackedContent {
-    @_documentation(visibility: private)
-    public var _appKitNavigationWindow: NSWindow { self }
+  extension WindowBackedContent {
+    /// The content as AppKitNavigation shows it, or `nil`, after reporting an issue, when the
+    /// content is of a type conformed to ``WindowBackedContent`` outside AppKitNavigation.
+    func presentableContent() -> (any PresentableWindowBackedContent)? {
+      if let presentableContent = self as? any PresentableWindowBackedContent {
+        return presentableContent
+      }
+      reportIssue(
+        """
+        Content of type '\(Self.self)' could not be shown.
 
-    @_documentation(visibility: private)
-    public func _appKitNavigationBeginSheet(
+        Only 'NSWindow', its subclasses such as the save and open panels, and 'NSAlert' can be \
+        attached as a sheet or run as a modal. Conforming other types to 'WindowBackedContent' is \
+        not supported.
+        """
+      )
+      return nil
+    }
+  }
+
+  extension NSWindow: PresentableWindowBackedContent {
+    var appKitNavigationWindow: NSWindow { self }
+
+    func appKitNavigationBeginSheet(
       attachedTo parentWindow: NSWindow,
       completionHandler: @escaping @MainActor () -> Void
     ) {
@@ -56,8 +82,7 @@
       }
     }
 
-    @_documentation(visibility: private)
-    public func _appKitNavigationRunModal() {
+    func appKitNavigationRunModal() {
       if let savePanel = self as? NSSavePanel {
         if savePanel.runModal() == .OK {
           savePanel.appKitNavigationWriteConfirmedChoice()
@@ -68,12 +93,10 @@
     }
   }
 
-  extension NSAlert: WindowBackedContent {
-    @_documentation(visibility: private)
-    public var _appKitNavigationWindow: NSWindow { window }
+  extension NSAlert: PresentableWindowBackedContent {
+    var appKitNavigationWindow: NSWindow { window }
 
-    @_documentation(visibility: private)
-    public func _appKitNavigationBeginSheet(
+    func appKitNavigationBeginSheet(
       attachedTo parentWindow: NSWindow,
       completionHandler: @escaping @MainActor () -> Void
     ) {
@@ -82,8 +105,7 @@
       }
     }
 
-    @_documentation(visibility: private)
-    public func _appKitNavigationRunModal() {
+    func appKitNavigationRunModal() {
       _ = runModal()
     }
   }

@@ -448,6 +448,26 @@
       XCTAssertNil(presentedWindow, "The window is still held after its modal ended")
     }
 
+    @MainActor
+    func testContentOfAnUnsupportedTypeReportsAnIssueAndWritesFalseBack() {
+      let host = NSObject()
+      @UIBinding var isPresented = false
+      var dismissCount = 0
+      host.modal(isPresented: $isPresented, onDismiss: { dismissCount += 1 }) {
+        UnsupportedWindowBackedContent()
+      }
+      abortModalLoops(after: 5)
+
+      expectUnsupportedContentIssue {
+        isPresented = true
+        _ = waitUntil { !isPresented }
+      }
+
+      XCTAssertFalse(isPresented, "Content that could not be shown did not write 'false' back")
+      XCTAssertEqual(dismissCount, 1, "'onDismiss' did not run exactly once")
+      XCTAssertNil(NSApplication.shared.modalWindow, "A modal loop ran for unsupported content")
+    }
+
     // MARK: - Owner and token
 
     @MainActor
