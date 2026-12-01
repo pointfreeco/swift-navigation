@@ -35,6 +35,8 @@
       named(_allCaseKeyPaths),
       named(caseName),
       named(_$Element),
+      named(_$Root),
+      named(_$Value),
       named(UIBindingEnumeration),
       named(BindingEnumeration),
       named(_$caseBinding)
