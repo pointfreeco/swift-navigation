@@ -1,5 +1,5 @@
 {
-  "originHash" : "66c2c5a8c9d18fbff531ec293cfc5a4eed5a0d07190186b9af29ac585334d747",
+  "originHash" : "1b121bc07db7d57a4b9c09952b427c73da0cc931deec171f326a8204a8c5924c",
   "pins" : [
     {
       "identity" : "swift-case-paths",
@@ -7,7 +7,7 @@
       "location" : "https://github.com/pointfreeco/swift-case-paths",
       "state" : {
         "branch" : "protocol-case-paths",
-        "revision" : "c704494656867dafae75ff2b1103fc2c84840f3e"
+        "revision" : "2d9c85a93542e1007221da684b73aeae986a2e2a"
       }
     },
     {
@@ -35,6 +35,15 @@
       "state" : {
         "revision" : "b45d1f2ed151d057b54504d653e0da5552844e34",
         "version" : "1.0.0"
+      }
+    },
+    {
+      "identity" : "swift-issue-reporting",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/pointfreeco/swift-issue-reporting",
+      "state" : {
+        "revision" : "b23bb4493c439d3e05152bc167014235ba3d47fc",
+        "version" : "2.1.2"
       }
     },
     {
