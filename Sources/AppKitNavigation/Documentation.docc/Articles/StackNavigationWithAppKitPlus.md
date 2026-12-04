@@ -90,7 +90,8 @@ content has left the screen.
 
 - A ``NavigationStackController`` puts a proxy in front of the delegate you set, so that the path
   learns of the view controllers the user pops. The proxy passes every message on to your
-  delegate; reading `delegate` returns the proxy.
+  delegate; reading `delegate` returns the proxy, and setting the proxy back leaves your delegate
+  as it was.
 - AppKitPlus hands traits down to the view controllers inside on the next turn of the run loop, so
   `push` and `dismiss` are there once a view controller is on screen.
 - Pushes and pops are animated unless the change happens in a transaction that disables
