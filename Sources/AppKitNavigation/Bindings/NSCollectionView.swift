@@ -22,8 +22,8 @@ extension NSCollectionView {
     /// reading `delegate` returns the proxy. Removing the binding restores your delegate.
     ///
     /// The collection view says nothing when a data source update takes selected items away, or
-    /// when a reload deselects the items it makes again. Their identifiers stay in the binding,
-    /// and the binding selects their items again as they come on screen.
+    /// when a reload drops its selection. Their identifiers stay in the binding, also through the
+    /// user's later changes, and the binding selects their items again once items come on screen.
     ///
     /// - Parameters:
     ///   - selection: The binding to read from for the selected items, and write to when the
@@ -146,26 +146,32 @@ extension NSCollectionView {
         }
         let writeSelectionBack = { [weak self] in
             guard let self, isSelecting.withLock({ !$0 }) else { return }
-            let identifiers = selectionIndexPaths.sorted().compactMap(itemIdentifier)
-            guard read() != Set(identifiers) else { return }
+            // NB: Bound identifiers without an index path have no item the user could have
+            //     deselected, so they stay, after the selected items so that a single selection
+            //     takes the one the user chose.
+            let boundIdentifiers = read()
+            let selectedIdentifiers = selectionIndexPaths.sorted().compactMap(itemIdentifier)
+            let identifiersWithoutAnIndexPath = boundIdentifiers.filter { indexPath($0) == nil }
+            let identifiers = selectedIdentifiers + identifiersWithoutAnIndexPath
+            guard boundIdentifiers != Set(identifiers) else { return }
             write(identifiers)
         }
         let delegateProxy = installDelegateProxy()
         delegateProxy.selectionDidChange = writeSelectionBack
-        // NB: A reload deselects the items it makes again, and says nothing about it. An item
-        //     whose identifier is still bound is selected again as it comes on screen.
+        // NB: A reload drops the whole selection, and says nothing about it. Once an item comes on
+        //     screen, the bound items are selected again, those off screen included: otherwise the
+        //     next change the user makes would write back a selection without them.
         delegateProxy.itemWillDisplay = { [weak self] item, displayedIndexPath in
-            guard
-                let self,
-                let identifier = itemIdentifier(displayedIndexPath),
-                read().contains(identifier)
-            else { return }
-            if !selectionIndexPaths.contains(displayedIndexPath) {
+            guard let self else { return }
+            let boundIndexPaths = Set(read().compactMap(indexPath))
+            if !boundIndexPaths.isSubset(of: selectionIndexPaths) {
                 isSelecting.withLock { $0 = true }
                 defer { isSelecting.withLock { $0 = false } }
-                selectionIndexPaths.insert(displayedIndexPath)
+                selectionIndexPaths.formUnion(boundIndexPaths)
             }
-            item.isSelected = true
+            if boundIndexPaths.contains(displayedIndexPath) {
+                item.isSelected = true
+            }
         }
         // NB: Setting 'selectionIndexPaths', and moving the selection with the arrow keys, are
         //     reported through key-value observation rather than to the delegate.

@@ -93,6 +93,73 @@
       XCTAssertTrue(waitUntil { delegate.shownCount > 0 })
     }
 
+    /// Reading the delegate returns the stack controller's proxy, so an app that saves the delegate
+    /// and later sets it back hands the proxy to the setter.
+    @MainActor
+    func testSettingTheDelegateItReadBackKeepsTheAppsDelegate() {
+      @UIBinding var path: [Int] = []
+      let stackController = makeStackController(path: $path)
+      let delegate = ShowRecordingDelegate()
+      stackController.delegate = delegate
+
+      let delegateReadBack = stackController.delegate
+      stackController.delegate = delegateReadBack
+      withoutAnimation { path = [1] }
+
+      XCTAssertTrue(waitUntil { delegate.shownCount > 0 })
+    }
+
+    /// A view controller that a navigation destination pushed has no place in the path, and
+    /// removing the path element below it pops both.
+    @MainActor
+    func testRemovingAPathElementBelowAPushedDestinationPopsBoth() {
+      @UIBinding var path = [1]
+      let stackController = makeStackController(path: $path)
+      XCTAssertTrue(waitUntil { stackController.viewControllers.count == 2 })
+      @UIBinding var isShowingSettings = false
+      stackController.viewControllers[1].navigationDestination(isPresented: $isShowingSettings) {
+        [unowned self] in
+        makeViewController()
+      }
+      withoutAnimation { isShowingSettings = true }
+      XCTAssertTrue(waitUntil { stackController.viewControllers.count == 3 })
+
+      withoutAnimation { path.removeLast() }
+
+      XCTAssertTrue(waitUntil { stackController.viewControllers.count == 1 })
+      XCTAssertEqual(numbers(in: stackController), [])
+      XCTAssertTrue(waitUntil { !isShowingSettings })
+      spinRunLoop(for: 0.1)
+      XCTAssertEqual(path, [])
+    }
+
+    /// Path elements pushed above a navigation destination pop back to that destination, which
+    /// stays on the stack.
+    @MainActor
+    func testRemovingPathElementsAboveAPushedDestinationKeepsTheDestination() {
+      @UIBinding var path = [1]
+      let stackController = makeStackController(path: $path)
+      XCTAssertTrue(waitUntil { stackController.viewControllers.count == 2 })
+      @UIBinding var isShowingSettings = false
+      let settings = makeViewController()
+      stackController.viewControllers[1].navigationDestination(isPresented: $isShowingSettings) {
+        settings
+      }
+      withoutAnimation { isShowingSettings = true }
+      XCTAssertTrue(waitUntil { stackController.viewControllers.count == 3 })
+      withoutAnimation { path.append(contentsOf: [2, 3]) }
+      XCTAssertTrue(waitUntil { stackController.viewControllers.count == 5 })
+
+      withoutAnimation { path = [1] }
+
+      XCTAssertTrue(waitUntil { stackController.viewControllers.count == 3 })
+      XCTAssertTrue(stackController.viewControllers.last === settings)
+      XCTAssertEqual(numbers(in: stackController), [1])
+      spinRunLoop(for: 0.1)
+      XCTAssertTrue(isShowingSettings)
+      XCTAssertEqual(path, [1])
+    }
+
     // MARK: - Support
 
     @MainActor

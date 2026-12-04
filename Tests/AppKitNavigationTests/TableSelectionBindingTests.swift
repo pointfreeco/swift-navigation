@@ -112,6 +112,63 @@
       #expect(selectedCategory == "Colors")
     }
 
+    /// A diffable data source is not observable, so nothing re-runs the binding when a snapshot
+    /// brings the bound item's row.
+    @Test("an identifier whose row a later snapshot brings is selected once the row is there")
+    func identifierIsSelectedOnceASnapshotBringsItsRow() async throws {
+      let tableView = NSTableView()
+      tableView.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Column")))
+      let dataSource = NSTableViewDiffableDataSource<Int, String>(tableView: tableView) {
+        _, _, _, _ in NSView()
+      }
+      retain(dataSource, by: tableView)
+      var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
+      snapshot.appendSections([0])
+      dataSource.apply(snapshot, animatingDifferences: false)
+      @UIBinding var selectedCategory: String? = "Weather"
+      tableView.bind(selection: $selectedCategory, dataSource: dataSource)
+      #expect(tableView.selectedRow == -1)
+
+      snapshot.appendItems(["Colors", "Shapes", "Weather"])
+      dataSource.apply(snapshot, animatingDifferences: false)
+      try await Task.sleep(for: .milliseconds(100))
+
+      #expect(tableView.selectedRow == 2)
+      #expect(selectedCategory == "Weather")
+    }
+
+    @Test("a table whose bound item has no row yet goes away once nothing else holds it")
+    func tableWaitingForARowGoesAway() async throws {
+      var tableView: NSTableView? = makeTableView(dataSource: RowCount(0))
+      @UIBinding var selectedCategory: String? = "Weather"
+      tableView?.bind(
+        selection: $selectedCategory,
+        row: { _ in nil },
+        itemIdentifier: { _ in nil }
+      )
+      weak let releasedTableView = tableView
+
+      tableView = nil
+      try await Task.sleep(for: .milliseconds(50))
+
+      #expect(releasedTableView == nil)
+    }
+
+    @Test("an outline selects the bound item once its parent is expanded")
+    func outlineSelectsTheBoundItemOnceItsParentExpands() async throws {
+      let tree = Tree.fruitsAndVegetables
+      let outlineView = makeOutlineView(dataSource: tree)
+      @UIBinding var selection: String? = "Pear"
+      bindSelection($selection, of: outlineView, in: tree)
+      #expect(outlineView.selectedRow == -1)
+
+      outlineView.expandItem(tree.node(named: "Fruits"))
+      try await Task.sleep(for: .milliseconds(100))
+
+      #expect(outlineView.selectedRow == 2)
+      #expect(selection == "Pear")
+    }
+
     /// An outline reports its selection under its own notification name, not the table's.
     @Test("an outline view's selection stays in step with its binding")
     func outlineViewSelectionStaysInStep() async {

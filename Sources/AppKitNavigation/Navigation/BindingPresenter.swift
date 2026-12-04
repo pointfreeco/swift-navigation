@@ -53,18 +53,22 @@
   ///   `onDismiss` runs.
   /// - When the object that owns this presenter goes away, the content on screen is ended.
   /// - Once the returned token is cancelled, the binding no longer shows or ends anything, but
-  ///   content the user ends still writes back and calls `onDismiss`.
+  ///   content the user ends still writes back and calls `onDismiss`. The owner lets go of the
+  ///   presenter once no content is left on screen, so that binding again and again, as a view
+  ///   that is configured over and over does, keeps nothing that a cancelled binding held.
   @MainActor
   final class BindingPresenter<Style: PresentationStyle>: NSObject {
     private let style: Style
     private let onDismiss: (() -> Void)?
+    private weak var owner: NSObject?
     private var source: Source?
     private var phase = Phase.idle
     private var waitCount = 0
     private var observation: ObserveToken?
 
-    init(style: Style, onDismiss: (() -> Void)?) {
+    init(style: Style, owner: NSObject, onDismiss: (() -> Void)?) {
       self.style = style
+      self.owner = owner
       self.onDismiss = onDismiss
       super.init()
     }
@@ -96,11 +100,50 @@
           }
         }
       )
-      let observation = observe { [weak self] transaction in
+      let updates = observe { [weak self] transaction in
         self?.update(transaction: transaction)
+      }
+      // NB: Held here as well as by the caller, who may well drop it: cancelling it is what tells
+      //     the presenter to stop, not letting it go.
+      let observation = ObserveToken { [weak self] in
+        updates.cancel()
+        guard Thread.isMainThread else {
+          DispatchQueue.main.async {
+            MainActor._assumeIsolated {
+              self?.stopFollowingTheBinding()
+            }
+          }
+          return
+        }
+        MainActor._assumeIsolated {
+          self?.stopFollowingTheBinding()
+        }
       }
       self.observation = observation
       return observation
+    }
+
+    private func stopFollowingTheBinding() {
+      switch phase {
+      case let .waiting(cancelWait):
+        cancelWait()
+        phase = .idle
+        leaveOwner()
+      case .idle:
+        leaveOwner()
+      case .presented, .ending:
+        // NB: The content still writes back and calls 'onDismiss' when it ends, and the presenter
+        //     leaves its owner then.
+        break
+      }
+    }
+
+    /// Lets the owner go of this presenter, which nothing else keeps alive.
+    private func leaveOwner() {
+      guard let owner else { return }
+      withExtendedLifetime(self) {
+        owner.appKitNavigationPresenters.removeAll { $0 === self }
+      }
     }
 
     private func update(transaction: UITransaction) {
@@ -216,6 +259,8 @@
       onDismiss?()
       if observation?.isCancelled != true {
         update(transaction: UITransaction())
+      } else if case .idle = phase {
+        leaveOwner()
       }
     }
 
@@ -269,7 +314,7 @@
 
   extension NSObject {
     /// Shows content in the given style while `item` holds a value, for as long as this object
-    /// lives.
+    /// lives or until the returned token is cancelled.
     @MainActor
     func bindPresentation<Style: PresentationStyle, Item>(
       _ style: Style,
@@ -278,12 +323,20 @@
       onDismiss: (() -> Void)?,
       content: @escaping (UIBinding<Item>) -> Style.Content
     ) -> ObserveToken {
-      let presenter = BindingPresenter(style: style, onDismiss: onDismiss)
-      let presenters = objc_getAssociatedObject(self, presentersKey) as? [NSObject] ?? []
-      objc_setAssociatedObject(
-        self, presentersKey, presenters + [presenter], .OBJC_ASSOCIATION_RETAIN_NONATOMIC
-      )
+      let presenter = BindingPresenter(style: style, owner: self, onDismiss: onDismiss)
+      appKitNavigationPresenters.append(presenter)
       return presenter.observe(item: item, id: id, content: content)
+    }
+
+    /// The presenters this object keeps alive.
+    @MainActor
+    fileprivate var appKitNavigationPresenters: [NSObject] {
+      get {
+        objc_getAssociatedObject(self, presentersKey) as? [NSObject] ?? []
+      }
+      set {
+        objc_setAssociatedObject(self, presentersKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+      }
     }
   }
 

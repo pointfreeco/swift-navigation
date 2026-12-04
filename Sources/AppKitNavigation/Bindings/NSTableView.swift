@@ -25,6 +25,8 @@ extension NSTableView {
     /// The selection is matched again whenever the binding changes, and whenever observable state
     /// that `row` reads changes: look rows up in an observable model to have the selection follow
     /// a reload. A diffable data source's snapshots keep the selection on the same items already.
+    /// An identifier that has no row yet stays in the binding, and its row is selected once it has
+    /// one — when a snapshot brings the item, say, or an outline expands the item's parent.
     ///
     /// This binds a single selection; outline views bind theirs the same way.
     ///
@@ -42,16 +44,38 @@ extension NSTableView {
     ) -> ObserveToken {
         unbindSelection()
         let isSelecting = LockIsolated(false)
-        let token = observe { [weak self] in
-            guard let self else { return }
-            var rowsToSelect = IndexSet()
-            if let identifier = selection.wrappedValue, let row = row(identifier), row >= 0 {
-                rowsToSelect.insert(row)
-            }
-            guard selectedRowIndexes != rowsToSelect else { return }
+        let rowWait = RowWait()
+        let selectRows = { [weak self] (rowsToSelect: IndexSet) in
+            guard let self, selectedRowIndexes != rowsToSelect else { return }
             isSelecting.withLock { $0 = true }
             defer { isSelecting.withLock { $0 = false } }
             selectRowIndexes(rowsToSelect, byExtendingSelection: false)
+        }
+        let token = observe { [weak self] in
+            rowWait.cancel()
+            guard let identifier = selection.wrappedValue else {
+                selectRows([])
+                return
+            }
+            if let row = row(identifier), row >= 0 {
+                selectRows(IndexSet(integer: row))
+                return
+            }
+            selectRows([])
+            // NB: Nothing tells the binding when the item gets a row: a data source that is not
+            //     observable applies a snapshot, or an outline expands the item's parent. So it
+            //     looks again each turn of the run loop, for as long as the item has none.
+            rowWait.cancelWait = RunLoopWait.until(
+                { [weak self] in self == nil || (row(identifier) ?? -1) >= 0 },
+                then: {
+                    guard
+                        selection.wrappedValue == identifier,
+                        let row = row(identifier),
+                        row >= 0
+                    else { return }
+                    selectRows(IndexSet(integer: row))
+                }
+            )
         }
         // NB: An outline view posts its own notification instead of the table's.
         let notificationName =
@@ -69,6 +93,7 @@ extension NSTableView {
             token.cancel()
             MainActor._assumeIsolated {
                 observer.invalidate()
+                rowWait.cancel()
             }
         }
         observationTokens[\NSTableView.selectedRowIndexes] = observationToken
@@ -112,6 +137,17 @@ extension NSTableView {
     /// ``AppKit/NSTableView/bind(selection:dataSource:)-(_,NSTableViewDiffableDataSource<SectionIdentifier,ItemIdentifier>)``.
     public func unbindSelection() {
         removeBinding(to: \NSTableView.selectedRowIndexes)
+    }
+}
+
+/// The wait for a bound item to get a row, while there is one.
+@MainActor
+private final class RowWait {
+    var cancelWait: (@MainActor () -> Void)?
+
+    func cancel() {
+        cancelWait?()
+        cancelWait = nil
     }
 }
 #endif

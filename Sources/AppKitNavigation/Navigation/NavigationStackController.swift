@@ -42,14 +42,17 @@
     ///
     /// The stack controller keeps a proxy in front of the delegate you set, so that it learns of the
     /// view controllers the user pops; the proxy passes every message on to your delegate. Reading
-    /// this property returns the proxy.
+    /// this property returns the proxy, and setting it to the proxy leaves your delegate as it was.
     // NB: AppKitPlus reads its delegate through this property, so the getter has to hand it the
     //     proxy. Setting the delegate again makes AppKitPlus ask the proxy afresh which messages
-    //     it answers.
+    //     it answers. An app that saves the delegate and later restores it sets the proxy, which
+    //     must not become its own base: forwarding to itself would never end.
     open override weak var delegate: (any NSNavigationControllerDelegate)? {
       get { super.delegate }
       set {
-        pathDelegate.base = newValue
+        if newValue !== pathDelegate {
+          pathDelegate.base = newValue
+        }
         super.delegate = nil
         super.delegate = pathDelegate
       }
@@ -134,10 +137,6 @@
           let viewController = viewController(for: navigationID)
         {
           pushViewController(viewController, animated: animated)
-        } else if difference.count == 1,
-          case .remove(newPath.count, _, nil) = difference.first
-        {
-          popViewController(animated: animated)
         } else if difference.insertions.isEmpty, newPath.isEmpty {
           popToRootViewController(animated: animated)
         } else if difference.insertions.isEmpty,
@@ -145,9 +144,22 @@
           let first = offsets.first,
           let last = offsets.last,
           offsets.elementsEqual(first...last),
-          first == newPath.count
+          first == newPath.count,
+          // NB: View controllers that a navigation destination pushed have no place in the path, so
+          //     an offset in the path is not a position in the stack. The view controllers above
+          //     the first removed element's go, and the one below it is what stays on top.
+          case let pathPositions = viewControllers.indices.filter({
+            viewControllers[$0].navigationID != nil
+          }),
+          pathPositions.indices.contains(first),
+          case let firstRemovedPosition = pathPositions[first],
+          firstRemovedPosition > 0
         {
-          popToViewController(viewControllers[first], animated: animated)
+          if firstRemovedPosition == viewControllers.count - 1 {
+            popViewController(animated: animated)
+          } else {
+            popToViewController(viewControllers[firstRemovedPosition - 1], animated: animated)
+          }
         } else {
           var newPath = newPath
           let oldViewControllers =

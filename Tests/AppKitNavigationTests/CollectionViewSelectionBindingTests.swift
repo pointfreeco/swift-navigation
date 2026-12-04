@@ -76,6 +76,50 @@
       #expect(selectedSymbols == ["star", "heart"])
     }
 
+    /// An update without animation reloads the collection view, which drops its selection without
+    /// a word; the binding selects the items that are still there again as they come on screen.
+    @Test("a selected item that an update takes away stays in the binding when the selection changes")
+    func removedItemSurvivesASelectionChange() {
+      let (collectionView, dataSource) = makeCollectionView(symbols: ["star", "heart", "bolt"])
+      let window = putOnScreen(collectionView)
+      @UIBinding var selectedSymbols: Set<String> = ["star", "heart"]
+      collectionView.bind(selection: $selectedSymbols, dataSource: dataSource)
+      var snapshot = dataSource.snapshot()
+      snapshot.deleteItems(["heart"])
+      dataSource.apply(snapshot, animatingDifferences: false)
+      collectionView.layoutSubtreeIfNeeded()
+
+      // NB: What the collection view does when the user Command-clicks another item.
+      collectionView.selectionIndexPaths.insert(IndexPath(item: 1, section: 0))
+      #expect(selectedSymbols == ["star", "heart", "bolt"])
+
+      collectionView.deselectAll(nil)
+      #expect(selectedSymbols == ["heart"])
+      withExtendedLifetime(window) {}
+    }
+
+    @Test("a selected item off screen stays in the binding when a reload is followed by a change")
+    func offScreenItemSurvivesAReloadAndASelectionChange() {
+      let symbols = (0..<200).map { "symbol \($0)" }
+      let (collectionView, dataSource) = makeCollectionView(symbols: symbols)
+      let window = putOnScreen(collectionView)
+      @UIBinding var selectedSymbols: Set<String> = ["symbol 0", "symbol 190"]
+      collectionView.bind(selection: $selectedSymbols, dataSource: dataSource)
+      #expect(
+        !collectionView.indexPathsForVisibleItems().contains(IndexPath(item: 190, section: 0))
+      )
+      var snapshot = dataSource.snapshot()
+      snapshot.deleteItems(["symbol 100"])
+      dataSource.apply(snapshot, animatingDifferences: false)
+      collectionView.layoutSubtreeIfNeeded()
+
+      collectionView.selectionIndexPaths.insert(IndexPath(item: 1, section: 0))
+
+      #expect(selectedSymbols == ["symbol 0", "symbol 1", "symbol 190"])
+      #expect(collectionView.selectionIndexPaths.contains(IndexPath(item: 189, section: 0)))
+      withExtendedLifetime(window) {}
+    }
+
     @Test("the app's delegate keeps getting its messages, including one set after binding")
     func appDelegateKeepsGettingItsMessages() {
       let (collectionView, dataSource) = makeCollectionView(symbols: ["star", "heart"])
@@ -158,6 +202,21 @@
       snapshot.appendItems(symbols, toSection: 0)
       dataSource.apply(snapshot, animatingDifferences: false)
       return (collectionView, dataSource)
+    }
+
+    /// Puts the collection view in a scroll view in a window, so that it lays out and shows items.
+    private func putOnScreen(_ collectionView: NSCollectionView) -> NSWindow {
+      let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 300, height: 200),
+        styleMask: [.titled],
+        backing: .buffered,
+        defer: false
+      )
+      let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
+      scrollView.documentView = collectionView
+      window.contentView = scrollView
+      collectionView.layoutSubtreeIfNeeded()
+      return window
     }
   }
 

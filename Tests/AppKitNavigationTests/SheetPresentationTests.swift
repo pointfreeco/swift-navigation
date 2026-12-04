@@ -217,6 +217,70 @@
       XCTAssertFalse(secondSheet.isVisible, "The second sheet appeared after its binding ended it")
     }
 
+    // MARK: - Lifetime
+
+    /// Binding a sheet again, as a view that is configured over and over does, cancels the token of
+    /// the previous binding; what that binding held has to go with it.
+    @MainActor
+    func testCancellingTheTokenLetsGoOfWhatTheBindingHeld() {
+      let host = makeHost()
+      var content: Recorded<NSWindow>? = Recorded(makeWindow())
+      weak let releasedContent = content
+      @UIBinding var isPresented = false
+      let token = host.window.sheet(isPresented: $isPresented) { [content] in content!.value }
+      content = nil
+      XCTAssertNotNil(releasedContent, "The binding let go of its content while following")
+
+      token.cancel()
+      spinRunLoop(for: 0.1)
+
+      XCTAssertNil(releasedContent, "The binding kept its content after its token was cancelled")
+    }
+
+    @MainActor
+    func testContentOnScreenWhenTheTokenIsCancelledIsLetGoOnceTheUserEndsIt() {
+      let host = makeHost()
+      let sheetWindow = makeWindow()
+      var content: Recorded<NSWindow>? = Recorded(sheetWindow)
+      weak let releasedContent = content
+      @UIBinding var isPresented = false
+      let dismissCount = Recorded(0)
+      let token = host.window.sheet(
+        isPresented: $isPresented, onDismiss: { dismissCount.value += 1 }
+      ) { [content] in content!.value }
+      content = nil
+      isPresented = true
+      XCTAssertTrue(
+        waitUntil { host.window.attachedSheet === sheetWindow }, "The sheet never appeared"
+      )
+
+      token.cancel()
+      spinRunLoop(for: 0.1)
+      XCTAssertNotNil(releasedContent, "The binding let go of content still on screen")
+      host.window.endSheet(sheetWindow)
+
+      XCTAssertTrue(waitUntil { !isPresented }, "Ending the sheet did not write 'false' back")
+      XCTAssertTrue(waitUntil { dismissCount.value == 1 }, "'onDismiss' did not run")
+      spinRunLoop(for: 0.1)
+      XCTAssertNil(releasedContent, "The binding kept its content after the sheet ended")
+    }
+
+    @MainActor
+    func testCancellingTheTokenWhileTheSheetWaitsKeepsItFromAppearing() {
+      let parentWindow = makeWindow(width: 480, height: 320)
+      let sheetWindow = makeWindow()
+      @UIBinding var isPresented = true
+      let token = parentWindow.sheet(isPresented: $isPresented) { sheetWindow }
+      spinRunLoop(for: 0.1)
+
+      token.cancel()
+      parentWindow.orderFront(nil)
+      spinRunLoop(for: 0.3)
+
+      XCTAssertNil(parentWindow.attachedSheet, "The sheet appeared after its token was cancelled")
+      parentWindow.attachedSheet.map(parentWindow.endSheet)
+    }
+
     // MARK: - Alert content
 
     @MainActor

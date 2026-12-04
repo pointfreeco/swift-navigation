@@ -45,7 +45,7 @@
     ///
     /// Works as ``AppKit/NSTableView/bind(selection:row:itemIdentifier:)``. An item inside a
     /// collapsed group has no row, so the outline selects nothing for it, and the identifier stays
-    /// in the binding.
+    /// in the binding; once the group is expanded, the item's row is selected.
     ///
     /// Available with the `AppKitPlus` package trait.
     ///
