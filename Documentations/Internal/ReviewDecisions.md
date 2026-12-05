@@ -55,6 +55,15 @@
 - **理由**：去掉 AppKitNavigationShim 时，弹出改用「先出现在列表里、再离开列表且下屏」的检测，形状和 push 的 `PushRecord` 相近，但判断条件不同（`presentedViewControllers` 对父视图控制器）。push 那套来自另一份提案，合成一个共用 helper 属于单独的重构。
 - **复查条件**：其中一套要改检测条件时，一并合并。
 
+### 上游 `SwiftNavigation` 里体检确认的四个问题
+
+2026-12-05 的代码库体检（[报告](../Reviews/CodebaseAudits/CodebaseAudit20261205.md) 严重 bug 第 6 至 9 条）在上游代码里确认了下面四个问题。共同的裁决：fork 内不修，也不向上游报告（2026-12-05，用户确认）。共同的理由：都是上游拥有的代码，fork 保持与上游一致，在 fork 里改会让以后的合并持续冲突；fork 自己的调用路径要么不受影响，要么影响很小。
+
+- **`NSObject.observe` 的 token 数组只增不减**（`Sources/SwiftNavigation/NSObject+Observe.swift:139`）：每次 `observe` 都往宿主的关联数组里追加 token，取消后也不移除。AppKitNavigation 每次重绑控件都会多留一个，但每个只是一个已取消的小对象，不会留住视图或模型。复查条件：实测内存随重绑明显上涨，或上游修了。
+- **`TextState` 插值了 `Image` 等非 `CVarArg` 的值时崩溃**（`Sources/SwiftNavigation/TextState.swift:718`）：对这样的 `TextState` 做 `==`、`hash` 或 `String(state:)` 会在强转 `any CVarArg` 时崩溃，`NSAlert(state:)` 也会走到。在 alert 文案里插图片的人不多。复查条件：fork 的用户撞上时。
+- **全局 `observe { @MainActor in … }` 在主线程以外调用时，首次运行跑在调用方的上下文里**（`Sources/SwiftNavigation/Observe.swift:77-85`）：提案 0008 已在代码注释里写明。AppKitNavigation 走 `@MainActor` 的 `NSObject.observe`，不受影响。复查条件：有调用方在主线程以外用全局 `observe` 动界面时。
+- **`UIBinding<AnyHashable>` 写入底层类型不同的值时崩溃**（`Sources/SwiftNavigation/UIBinding.swift:678`）：只在误用时触发，与 SwiftUI `Binding<AnyHashable>` 的约定一致，仓库里没有调用点。
+
 ## 有意的取舍
 
 这些发现确实存在，是方案主动接受的代价，理由仍成立就不再重审。
