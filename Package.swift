@@ -9,60 +9,7 @@ import PackageDescription
   import Foundation
 #endif
 
-// Apple UI products and tests require frameworks unavailable on Linux.
-#if os(Linux)
-let appleUIProducts: [Product] = []
-let appleUITargets: [Target] = []
-#else
-let appleUIProducts: [Product] = [
-  .library(name: "SwiftUINavigation", targets: ["SwiftUINavigation"]),
-  .library(name: "UIKitNavigation", targets: ["UIKitNavigation"]),
-  .library(name: "AppKitNavigation", targets: ["AppKitNavigation"]),
-]
-let appleUITargets: [Target] = [
-  .target(
-    name: "SwiftUINavigation",
-    dependencies: [
-      "SwiftNavigation",
-      .product(
-        name: "CasePaths",
-        package: "swift-case-paths",
-        condition: .when(traits: ["CasePaths"])
-      ),
-      .product(
-        name: "IssueReporting",
-        package: "swift-issue-reporting",
-        condition: .when(traits: ["IssueReporting"])
-      ),
-    ]
-  ),
-  .testTarget(
-    name: "SwiftUINavigationTests",
-    dependencies: [
-      "SwiftUINavigation",
-      .product(name: "IssueReportingTestSupport", package: "swift-issue-reporting"),
-    ]
-  ),
-  .target(
-    name: "UIKitNavigation",
-    dependencies: ["SwiftNavigation", "UIKitNavigationShim"],
-    linkerSettings: [.unsafeFlags(["-Xlinker", "-ObjC"])]
-  ),
-  .target(name: "UIKitNavigationShim"),
-  .testTarget(
-    name: "UIKitNavigationTests",
-    dependencies: [
-      "UIKitNavigation",
-      .product(name: "IssueReportingTestSupport", package: "swift-issue-reporting"),
-    ]
-  ),
-  .target(
-    name: "AppKitNavigation",
-    dependencies: ["SwiftNavigation"]
-  ),
-]
-#endif
-
+let applePlatforms: [Platform] = [.macOS, .iOS, .tvOS, .watchOS, .visionOS]
 
 let package = Package(
   name: "swift-navigation",
@@ -77,7 +24,19 @@ let package = Package(
       name: "SwiftNavigation",
       targets: ["SwiftNavigation"]
     ),
-  ] + appleUIProducts,
+    .library(
+      name: "SwiftUINavigation",
+      targets: ["SwiftUINavigation"]
+    ),
+    .library(
+      name: "UIKitNavigation",
+      targets: ["UIKitNavigation"]
+    ),
+    .library(
+      name: "AppKitNavigation",
+      targets: ["AppKitNavigation"]
+    ),
+  ],
   traits: [
     .trait(
       name: "CasePaths",
@@ -188,7 +147,64 @@ let package = Package(
         .product(name: "MacroTesting", package: "swift-macro-testing"),
       ]
     ),
-  ] + appleUITargets,
+    .target(
+      name: "SwiftUINavigation",
+      dependencies: [
+        .target(name: "SwiftNavigation", condition: .when(platforms: applePlatforms)),
+        .product(
+          name: "CasePaths",
+          package: "swift-case-paths",
+          condition: .when(platforms: applePlatforms, traits: ["CasePaths"])
+        ),
+        .product(
+          name: "IssueReporting",
+          package: "swift-issue-reporting",
+          condition: .when(platforms: applePlatforms, traits: ["IssueReporting"])
+        ),
+      ]
+    ),
+    .testTarget(
+      name: "SwiftUINavigationTests",
+      dependencies: [
+        .target(name: "SwiftUINavigation", condition: .when(platforms: applePlatforms)),
+        .product(
+          name: "IssueReportingTestSupport",
+          package: "swift-issue-reporting",
+          condition: .when(platforms: applePlatforms)
+        ),
+      ]
+    ),
+    .target(
+      name: "UIKitNavigation",
+      dependencies: [
+        .target(name: "SwiftNavigation", condition: .when(platforms: applePlatforms)),
+        .target(name: "UIKitNavigationShim", condition: .when(platforms: applePlatforms)),
+      ],
+      linkerSettings: [
+        .unsafeFlags(["-Xlinker", "-ObjC"], .when(platforms: applePlatforms))
+      ]
+    ),
+    .target(
+      name: "UIKitNavigationShim"
+    ),
+    .testTarget(
+      name: "UIKitNavigationTests",
+      dependencies: [
+        .target(name: "UIKitNavigation", condition: .when(platforms: applePlatforms)),
+        .product(
+          name: "IssueReportingTestSupport",
+          package: "swift-issue-reporting",
+          condition: .when(platforms: applePlatforms)
+        ),
+      ]
+    ),
+    .target(
+      name: "AppKitNavigation",
+      dependencies: [
+        .target(name: "SwiftNavigation", condition: .when(platforms: [.macOS]))
+      ]
+    ),
+  ],
   swiftLanguageModes: [.v6]
 )
 
