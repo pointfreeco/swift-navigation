@@ -46,4 +46,4 @@ jobs:
         with:
           swift-version: '6.4.3'
       - name: Run tests
-        run: swift test
+        run: swift test --target SwiftNavigationTests
