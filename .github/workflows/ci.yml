@@ -40,8 +40,6 @@ jobs:
 
   linux:
     runs-on: ubuntu-24.04
-    env:
-      ENABLE_ALL_TRAITS: 1
     steps:
       - uses: actions/checkout@v5
       - uses: swift-actions/setup-swift@v3.0.0-beta.1
