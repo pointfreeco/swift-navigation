@@ -165,6 +165,7 @@ let package = Package(
         ),
       ]
     ),
+#if !os(Linux)
     .testTarget(
       name: "SwiftUINavigationTests",
       dependencies: [
@@ -172,6 +173,7 @@ let package = Package(
         .product(name: "IssueReportingTestSupport", package: "swift-issue-reporting"),
       ]
     ),
+#endif
     .target(
       name: "UIKitNavigation",
       dependencies: [
@@ -183,6 +185,7 @@ let package = Package(
     .target(
       name: "UIKitNavigationShim"
     ),
+#if !os(Linux)
     .testTarget(
       name: "UIKitNavigationTests",
       dependencies: [
@@ -190,6 +193,7 @@ let package = Package(
         .product(name: "IssueReportingTestSupport", package: "swift-issue-reporting"),
       ]
     ),
+#endif
     .target(
       name: "AppKitNavigation",
       dependencies: [

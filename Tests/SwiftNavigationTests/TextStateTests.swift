@@ -1,11 +1,25 @@
-#if CustomDump && canImport(SwiftUI)
-  import CustomDump
-  import SwiftNavigation
-  import SwiftUI
-  import XCTest
+import Foundation
+import SwiftNavigation
+import XCTest
 
-  final class TextStateTests: XCTestCase {
-    #if !os(WASI)
+#if CustomDump
+  import CustomDump
+#endif
+#if canImport(SwiftUI)
+  import SwiftUI
+#endif
+
+final class TextStateTests: XCTestCase {
+  #if !os(WASI)
+    func testVerbatimAndConcatenation() {
+      let verbatim = TextState("Hello, world!")
+      let concatenated = TextState("Hello, ") + TextState("world!")
+      XCTAssertEqual(verbatim, TextState(verbatim: "Hello, world!"))
+      XCTAssertEqual(concatenated, TextState("Hello, ") + TextState("world!"))
+      XCTAssertNotEqual(concatenated, verbatim)
+    }
+
+    #if CustomDump && canImport(SwiftUI)
       func testTextState() {
         var dump = ""
         customDump(TextState("Hello, world!"), to: &dump)
@@ -74,7 +88,10 @@
           """#
         )
       }
+    #endif
 
+    // LocalizedStringResource is Darwin-only, matching the source API guard.
+    #if CustomDump && canImport(Darwin)
       @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
       func testTextStateLocalizedStringResource() {
         var dump = ""
@@ -88,5 +105,5 @@
         )
       }
     #endif
-  }
-#endif
+  #endif
+}
