@@ -1,4 +1,4 @@
-#if CustomDump
+#if CustomDump && canImport(SwiftUI)
   import CustomDump
   import SwiftNavigation
   import SwiftUI
