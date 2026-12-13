@@ -44,8 +44,8 @@ jobs:
       ENABLE_ALL_TRAITS: 1
     steps:
       - uses: actions/checkout@v5
-      - uses: swift-actions/setup-swift@v2
+      - uses: swift-actions/setup-swift@v3.0.0-beta.1
         with:
-          swift-version: '6.2.1'
+          swift-version: '6.4.3'
       - name: Run tests
         run: swift test
