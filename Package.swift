@@ -9,11 +9,33 @@ import PackageDescription
   import Foundation
 #endif
 
-// Keep Apple UI test targets out of the Linux test graph.
+// Apple UI products and tests require frameworks unavailable on Linux.
 #if os(Linux)
-let appleUITestTargets: [Target] = []
+let appleUIProducts: [Product] = []
+let appleUITargets: [Target] = []
 #else
-let appleUITestTargets: [Target] = [
+let appleUIProducts: [Product] = [
+  .library(name: "SwiftUINavigation", targets: ["SwiftUINavigation"]),
+  .library(name: "UIKitNavigation", targets: ["UIKitNavigation"]),
+  .library(name: "AppKitNavigation", targets: ["AppKitNavigation"]),
+]
+let appleUITargets: [Target] = [
+  .target(
+    name: "SwiftUINavigation",
+    dependencies: [
+      "SwiftNavigation",
+      .product(
+        name: "CasePaths",
+        package: "swift-case-paths",
+        condition: .when(traits: ["CasePaths"])
+      ),
+      .product(
+        name: "IssueReporting",
+        package: "swift-issue-reporting",
+        condition: .when(traits: ["IssueReporting"])
+      ),
+    ]
+  ),
   .testTarget(
     name: "SwiftUINavigationTests",
     dependencies: [
@@ -21,6 +43,12 @@ let appleUITestTargets: [Target] = [
       .product(name: "IssueReportingTestSupport", package: "swift-issue-reporting"),
     ]
   ),
+  .target(
+    name: "UIKitNavigation",
+    dependencies: ["SwiftNavigation", "UIKitNavigationShim"],
+    linkerSettings: [.unsafeFlags(["-Xlinker", "-ObjC"])]
+  ),
+  .target(name: "UIKitNavigationShim"),
   .testTarget(
     name: "UIKitNavigationTests",
     dependencies: [
@@ -28,8 +56,13 @@ let appleUITestTargets: [Target] = [
       .product(name: "IssueReportingTestSupport", package: "swift-issue-reporting"),
     ]
   ),
+  .target(
+    name: "AppKitNavigation",
+    dependencies: ["SwiftNavigation"]
+  ),
 ]
 #endif
+
 
 let package = Package(
   name: "swift-navigation",
@@ -44,19 +77,7 @@ let package = Package(
       name: "SwiftNavigation",
       targets: ["SwiftNavigation"]
     ),
-    .library(
-      name: "SwiftUINavigation",
-      targets: ["SwiftUINavigation"]
-    ),
-    .library(
-      name: "UIKitNavigation",
-      targets: ["UIKitNavigation"]
-    ),
-    .library(
-      name: "AppKitNavigation",
-      targets: ["AppKitNavigation"]
-    ),
-  ],
+  ] + appleUIProducts,
   traits: [
     .trait(
       name: "CasePaths",
@@ -167,44 +188,7 @@ let package = Package(
         .product(name: "MacroTesting", package: "swift-macro-testing"),
       ]
     ),
-    .target(
-      name: "SwiftUINavigation",
-      dependencies: [
-        "SwiftNavigation",
-        .product(
-          name: "CasePaths",
-          package: "swift-case-paths",
-          condition: .when(traits: [
-            "CasePaths"
-          ])
-        ),
-        .product(
-          name: "IssueReporting",
-          package: "swift-issue-reporting",
-          condition: .when(traits: [
-            "IssueReporting"
-          ])
-        ),
-      ]
-    ),
-    .target(
-      name: "UIKitNavigation",
-      dependencies: [
-        "SwiftNavigation",
-        "UIKitNavigationShim",
-      ],
-      linkerSettings: [.unsafeFlags(["-Xlinker", "-ObjC"])]
-    ),
-    .target(
-      name: "UIKitNavigationShim"
-    ),
-    .target(
-      name: "AppKitNavigation",
-      dependencies: [
-        "SwiftNavigation"
-      ]
-    ),
-  ] + appleUITestTargets,
+  ] + appleUITargets,
   swiftLanguageModes: [.v6]
 )
 
