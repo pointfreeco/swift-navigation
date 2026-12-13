@@ -9,6 +9,28 @@ import PackageDescription
   import Foundation
 #endif
 
+// Keep Apple UI test targets out of the Linux test graph.
+#if os(Linux)
+let appleUITestTargets: [Target] = []
+#else
+let appleUITestTargets: [Target] = [
+  .testTarget(
+    name: "SwiftUINavigationTests",
+    dependencies: [
+      "SwiftUINavigation",
+      .product(name: "IssueReportingTestSupport", package: "swift-issue-reporting"),
+    ]
+  ),
+  .testTarget(
+    name: "UIKitNavigationTests",
+    dependencies: [
+      "UIKitNavigation",
+      .product(name: "IssueReportingTestSupport", package: "swift-issue-reporting"),
+    ]
+  ),
+]
+#endif
+
 let package = Package(
   name: "swift-navigation",
   platforms: [
@@ -165,15 +187,6 @@ let package = Package(
         ),
       ]
     ),
-#if !os(Linux)
-    .testTarget(
-      name: "SwiftUINavigationTests",
-      dependencies: [
-        "SwiftUINavigation",
-        .product(name: "IssueReportingTestSupport", package: "swift-issue-reporting"),
-      ]
-    ),
-#endif
     .target(
       name: "UIKitNavigation",
       dependencies: [
@@ -185,22 +198,13 @@ let package = Package(
     .target(
       name: "UIKitNavigationShim"
     ),
-#if !os(Linux)
-    .testTarget(
-      name: "UIKitNavigationTests",
-      dependencies: [
-        "UIKitNavigation",
-        .product(name: "IssueReportingTestSupport", package: "swift-issue-reporting"),
-      ]
-    ),
-#endif
     .target(
       name: "AppKitNavigation",
       dependencies: [
         "SwiftNavigation"
       ]
     ),
-  ],
+  ] + appleUITestTargets,
   swiftLanguageModes: [.v6]
 )
 
