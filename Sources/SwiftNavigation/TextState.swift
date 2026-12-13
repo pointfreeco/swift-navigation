@@ -136,21 +136,23 @@ public struct TextState: Equatable, Hashable, Sendable {
         return l1 == r1 && l2 == r2
       #if canImport(Darwin)
         case (.concatenated, .localizedStringResource),
-          (.localizedStringResource, .concatenated),
-          (.concatenated, .verbatim),
-          (.verbatim, .concatenated):
-          // NB: We do not attempt to equate concatenated cases.
+          (.localizedStringResource, .concatenated):
           return false
-        case (.verbatim(let lhs), .verbatim(let rhs)):
-          return lhs == rhs
+      #endif
+      case (.concatenated, .verbatim),
+        (.verbatim, .concatenated):
+        // NB: We do not attempt to equate concatenated cases.
+        return false
+      case (.verbatim(let lhs), .verbatim(let rhs)):
+        return lhs == rhs
 
+      #if canImport(Darwin)
         case (.verbatim(let string), .localizedStringResource(let resource)),
           (.localizedStringResource(let resource), .verbatim(let string)):
           return string == resource.asString()
 
         case (.localizedStringResource(let lhs), .localizedStringResource(let rhs)):
           return lhs.asString() == rhs.asString()
-
       #endif
       #if canImport(SwiftUI)
         case (.concatenated, .localizedStringKey),
