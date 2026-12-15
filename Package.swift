@@ -9,8 +9,6 @@ import PackageDescription
   import Foundation
 #endif
 
-let applePlatforms: [Platform] = [.macOS, .iOS, .tvOS, .watchOS, .visionOS]
-
 let package = Package(
   name: "swift-navigation",
   platforms: [
@@ -150,38 +148,41 @@ let package = Package(
     .target(
       name: "SwiftUINavigation",
       dependencies: [
-        .target(name: "SwiftNavigation", condition: .when(platforms: applePlatforms)),
+        "SwiftNavigation",
         .product(
           name: "CasePaths",
           package: "swift-case-paths",
-          condition: .when(platforms: applePlatforms, traits: ["CasePaths"])
+          condition: .when(traits: [
+            "CasePaths"
+          ])
         ),
         .product(
           name: "IssueReporting",
           package: "swift-issue-reporting",
-          condition: .when(platforms: applePlatforms, traits: ["IssueReporting"])
+          condition: .when(traits: [
+            "IssueReporting"
+          ])
         ),
       ]
     ),
     .testTarget(
       name: "SwiftUINavigationTests",
       dependencies: [
-        .target(name: "SwiftUINavigation", condition: .when(platforms: applePlatforms)),
-        .product(
-          name: "IssueReportingTestSupport",
-          package: "swift-issue-reporting",
-          condition: .when(platforms: applePlatforms)
-        ),
+        "SwiftUINavigation",
+        .product(name: "IssueReportingTestSupport", package: "swift-issue-reporting"),
       ]
     ),
     .target(
       name: "UIKitNavigation",
       dependencies: [
-        .target(name: "SwiftNavigation", condition: .when(platforms: applePlatforms)),
-        .target(name: "UIKitNavigationShim", condition: .when(platforms: applePlatforms)),
+        "SwiftNavigation",
+        "UIKitNavigationShim",
       ],
       linkerSettings: [
-        .unsafeFlags(["-Xlinker", "-ObjC"], .when(platforms: applePlatforms))
+        .unsafeFlags(
+          ["-Xlinker", "-ObjC"],
+          .when(platforms: [.macOS, .iOS, .tvOS, .watchOS, .visionOS])
+        )
       ]
     ),
     .target(
@@ -190,18 +191,14 @@ let package = Package(
     .testTarget(
       name: "UIKitNavigationTests",
       dependencies: [
-        .target(name: "UIKitNavigation", condition: .when(platforms: applePlatforms)),
-        .product(
-          name: "IssueReportingTestSupport",
-          package: "swift-issue-reporting",
-          condition: .when(platforms: applePlatforms)
-        ),
+        "UIKitNavigation",
+        .product(name: "IssueReportingTestSupport", package: "swift-issue-reporting"),
       ]
     ),
     .target(
       name: "AppKitNavigation",
       dependencies: [
-        .target(name: "SwiftNavigation", condition: .when(platforms: [.macOS]))
+        "SwiftNavigation"
       ]
     ),
   ],

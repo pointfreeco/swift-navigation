@@ -172,19 +172,16 @@ public struct TextState: Equatable, Hashable, Sendable {
           return lk.formatted(tableName: lt, bundle: lb, comment: lc)
             == rk.formatted(tableName: rt, bundle: rb, comment: rc)
 
-        #if canImport(Darwin)
-          case (
-            .localizedStringKey(let key, let table, let bundle, let comment),
-            .localizedStringResource(let resource)
-          ),
-            (
-              .localizedStringResource(let resource),
-              .localizedStringKey(let key, let table, let bundle, let comment)
-            ):
-            return key.formatted(tableName: table, bundle: bundle, comment: comment)
-              == resource.asString()
-        #endif
-
+        case (
+          .localizedStringKey(let key, let table, let bundle, let comment),
+          .localizedStringResource(let resource)
+        ),
+          (
+            .localizedStringResource(let resource),
+            .localizedStringKey(let key, let table, let bundle, let comment)
+          ):
+          return key.formatted(tableName: table, bundle: bundle, comment: comment)
+            == resource.asString()
       #endif
       }
     }
@@ -486,18 +483,16 @@ extension TextState {
       return `self`
     }
 
-    #if canImport(Darwin)
-      @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
-      public func accessibilityLabel(
-        _ resource: LocalizedStringResource
-      ) -> Self {
-        var `self` = self
-        `self`.modifiers.append(
-          .accessibilityLabel(.init(verbatim: String(localized: resource)))
-        )
-        return `self`
-      }
-    #endif
+    @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
+    public func accessibilityLabel(
+      _ resource: LocalizedStringResource
+    ) -> Self {
+      var `self` = self
+      `self`.modifiers.append(
+        .accessibilityLabel(.init(verbatim: String(localized: resource)))
+      )
+      return `self`
+    }
 
     public func accessibilityLabel(
       _ key: LocalizedStringKey,
@@ -560,10 +555,8 @@ extension TextState {
         text = Text(first) + Text(second)
       case .localizedStringKey(let content, let tableName, let bundle, let comment):
         text = .init(content, tableName: tableName, bundle: bundle, comment: comment)
-      #if canImport(Darwin)
-        case .localizedStringResource(let resourceBox):
-          text = resourceBox.asText()
-      #endif
+      case .localizedStringResource(let resourceBox):
+        text = resourceBox.asText()
       case .verbatim(let content):
         text = .init(verbatim: content)
       }
