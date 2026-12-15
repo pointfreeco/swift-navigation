@@ -221,21 +221,6 @@ public struct TextState: Equatable, Hashable, Sendable {
       self.value = resource
     }
 
-    #if canImport(SwiftUI)
-      func asText() -> Text {
-        guard
-          #available(iOS 16, macOS 13, tvOS 16, watchOS 9, *),
-          let resource = value as? LocalizedStringResource
-        else {
-          preconditionFailure(
-            "LocalizedStringResourceBox should only be exposed where LocalizedStringResource is available."
-          )
-        }
-
-        return Text(resource)
-      }
-    #endif
-
     func asString(locale: Locale? = nil) -> String {
       guard
         #available(iOS 16, macOS 13, tvOS 16, watchOS 9, *),
@@ -544,6 +529,21 @@ extension TextState {
       var `self` = self
       `self`.modifiers.append(.speechSpellsOutCharacters(value))
       return `self`
+    }
+  }
+
+  extension LocalizedStringResourceBox {
+    func asText() -> Text {
+      guard
+        #available(iOS 16, macOS 13, tvOS 16, watchOS 9, *),
+        let resource = value as? LocalizedStringResource
+      else {
+        preconditionFailure(
+          "LocalizedStringResourceBox should only be exposed where LocalizedStringResource is available."
+        )
+      }
+
+      return Text(resource)
     }
   }
 
