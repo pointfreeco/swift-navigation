@@ -98,8 +98,10 @@
           case .localizedStringKey(let key, let tableName, let bundle, let comment):
             output = key.formatted(tableName: tableName, bundle: bundle, comment: comment)
         #endif
-        case .localizedStringResource(let resourceBox):
-          output = resourceBox.asString()
+        #if canImport(Darwin)
+          case .localizedStringResource(let resourceBox):
+            output = resourceBox.asString()
+        #endif
 
         case .verbatim(let string):
           output = string

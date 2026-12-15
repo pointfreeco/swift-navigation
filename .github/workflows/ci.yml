@@ -37,3 +37,14 @@ jobs:
         run: defaults write com.apple.dt.Xcode IDESkipMacroFingerprintValidation -bool YES
       - name: Run tests
         run: make test-${{ matrix.variation }}
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: swift-actions/setup-swift@v3.0.0-beta.1
+        with:
+          swift-version: '6.4.3'
+      # UI source and test files are guarded by canImport; run every portable test without filtering.
+      - name: Run tests
+        run: swift test

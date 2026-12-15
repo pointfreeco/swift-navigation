@@ -178,7 +178,12 @@ let package = Package(
         "SwiftNavigation",
         "UIKitNavigationShim",
       ],
-      linkerSettings: [.unsafeFlags(["-Xlinker", "-ObjC"])]
+      linkerSettings: [
+        .unsafeFlags(
+          ["-Xlinker", "-ObjC"],
+          .when(platforms: [.macOS, .iOS, .tvOS, .watchOS, .visionOS])
+        )
+      ]
     ),
     .target(
       name: "UIKitNavigationShim"
