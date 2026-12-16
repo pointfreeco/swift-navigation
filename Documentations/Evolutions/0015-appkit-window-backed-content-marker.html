@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>0015 - 去掉 WindowBackedContent 的全部要求</title>
+<style>
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   Copy this whole <style> block verbatim. Page-specific rules, if any, go only
+   in the marked block at the end. Must render in WebKit (Safari, Xcode preview,
+   Quick Look): no JavaScript, no external resources. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+
+/* ===== Page-specific styles (only for elements the shared style lacks, e.g. UI mockups) ===== */
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">0015</span></p>
+  <h1><span class="proposal-number">0015</span> 去掉 <code>WindowBackedContent</code> 的全部要求</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-11-27</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>实现分支</dt><dd><code>appkit-window-backed-content-marker</code>，已合进 <code>main</code></dd></div>
+    <div><dt>原文</dt><dd><code>0015-appkit-window-backed-content-marker.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#alternatives">替代方案</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>公开协议 <code>WindowBackedContent</code> 去掉三个带下划线的要求（<code>_appKitNavigationWindow</code>、<code>_appKitNavigationBeginSheet(attachedTo:completionHandler:)</code>、<code>_appKitNavigationRunModal()</code>），变成一个没有任何要求的标记协议，<code>NSWindow</code>（连同所有面板）与 <code>NSAlert</code> 照旧遵循。怎么把内容挂成 sheet、怎么跑模态循环，挪进模块内部的协议 <code>PresentableWindowBackedContent</code>，只有 <code>NSWindow</code> 与 <code>NSAlert</code> 在库内遵循它；两个弹出方式在开始弹出时把内容转换成它。</p>
+  <p>库外的类型就算遵循了 <code>WindowBackedContent</code>，弹出时也只会报告一条 issue、当作内容立即结束（binding 复位，<code>onDismiss</code> 调用一次），不会显示任何东西。调用 <code>sheet(...)</code> 与 <code>modal(...)</code> 的代码不受影响。</p>
+  <div class="callout callout-note">
+    <p class="callout-title">为什么协议本身仍是 public</p>
+    <p><code>NSWindow.sheet(...)</code> 与 <code>NSObject.modal(...)</code> 的 10 个公开重载都用 <code>Content: WindowBackedContent</code> 作泛型约束，Swift 要求公开签名里的约束至少同样公开；<code>@_spi</code> 与 <code>package</code> 都不行。</p>
+  </div>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-removed"></i>删除</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <h3>改了什么</h3>
+  <div class="figure">
+  <svg viewBox="0 0 1000 300" role="img" aria-label="What changed">
+    <rect class="group" x="10" y="10" width="470" height="280" rx="10"/>
+    <text class="group-label" x="22" y="30">Public surface</text>
+    <rect class="box-changed" x="25" y="42" width="320" height="46" rx="6"/><text x="35" y="61">protocol WindowBackedContent {}</text><text class="caption" x="35" y="79">marker, no requirements</text>
+    <rect class="box-removed" x="25" y="100" width="320" height="30" rx="6"/><text class="strike" x="35" y="120">_appKitNavigationWindow</text>
+    <rect class="box-removed" x="25" y="138" width="320" height="30" rx="6"/><text class="strike" x="35" y="158">_appKitNavigationBeginSheet(...)</text>
+    <rect class="box-removed" x="25" y="176" width="320" height="30" rx="6"/><text class="strike" x="35" y="196">_appKitNavigationRunModal()</text>
+    <rect class="box-changed" x="25" y="226" width="320" height="48" rx="6"/><text x="35" y="246">NSWindow, NSAlert</text><text class="caption" x="35" y="264">: WindowBackedContent (empty extension)</text>
+
+    <rect class="group" x="500" y="10" width="490" height="280" rx="10"/>
+    <text class="group-label" x="512" y="30">AppKitNavigation (internal)</text>
+    <rect class="box-added" x="520" y="42" width="360" height="46" rx="6"/><text x="530" y="61">protocol PresentableWindowBackedContent</text><text class="caption" x="530" y="79">appKitNavigationWindow / BeginSheet / RunModal</text>
+    <rect class="box-added" x="520" y="120" width="360" height="46" rx="6"/><text x="530" y="139">WindowBackedContent.presentableContent()</text><text class="caption" x="530" y="157">cast, or reportIssue and nil</text>
+    <rect class="box-changed" x="520" y="198" width="360" height="46" rx="6"/><text x="530" y="217">SheetStyle, ModalLoopStyle</text><text class="caption" x="530" y="235">begin: didEnd() when the cast fails</text>
+
+    <path class="arrow" d="M 520 65 L 347 65"/>
+    <text class="caption" x="380" y="58">refines</text>
+    <path class="arrow" d="M 345 250 C 440 250, 440 82, 518 82"/>
+    <text class="caption" x="355" y="282">conforms internally</text>
+    <path class="arrow" d="M 700 120 L 700 90"/>
+    <path class="arrow" d="M 700 198 L 700 168"/>
+  </svg>
+  </div>
+  <p class="figure-caption">公开面只剩空协议和空遵循；三个要求去掉下划线后搬进内部协议，实现代码不变。</p>
+
+  <h3>弹出时的流程</h3>
+  <div class="figure">
+  <svg viewBox="0 0 1000 240" role="img" aria-label="Presentation flow">
+    <rect class="box-kept" x="20" y="20" width="340" height="34" rx="6"/><text x="30" y="42">sheet(isPresented:) / modal(isPresented:)</text>
+    <rect class="box-kept" x="20" y="84" width="340" height="34" rx="6"/><text x="30" y="106">BindingPresenter.show</text>
+    <rect class="box-changed" x="20" y="148" width="340" height="34" rx="6"/><text x="30" y="170">SheetStyle.begin / ModalLoopStyle.begin</text>
+    <rect class="box-added" x="420" y="148" width="250" height="34" rx="6"/><text x="430" y="170">presentableContent()</text>
+    <rect class="box-kept" x="730" y="70" width="255" height="48" rx="6"/><text x="740" y="90">appKitNavigationBeginSheet</text><text class="caption" x="740" y="108">or RunModal; NSWindow, NSAlert</text>
+    <rect class="box-added" x="730" y="170" width="255" height="48" rx="6"/><text x="740" y="190">reportIssue, then didEnd()</text><text class="caption" x="740" y="208">binding reset, onDismiss once</text>
+    <path class="arrow" d="M 190 54 L 190 82"/>
+    <path class="arrow" d="M 190 118 L 190 146"/>
+    <path class="arrow" d="M 360 165 L 418 165"/>
+    <path class="arrow" d="M 670 158 L 728 100"/>
+    <path class="arrow" d="M 670 172 L 728 192"/>
+    <text class="caption" x="680" y="124">supported</text>
+    <text class="caption" x="680" y="226">any other type</text>
+  </svg>
+  </div>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Navigation/WindowBackedContent.swift</code> · <code>WindowBackedContent</code></td><td><span class="tag tag-changed">修改</span></td><td>去掉三个要求，变成空协议；改写文档注释</td><td>公开面不再暴露实现细节</td><td class="numeric">1</td></tr>
+      <tr><td>同上 · <code>PresentableWindowBackedContent</code></td><td><span class="tag tag-added">新增</span></td><td>internal 协议，承载三个去掉下划线的要求</td><td>弹出逻辑仍按类型分派，但只在库内可见</td><td class="numeric">1</td></tr>
+      <tr><td>同上 · <code>presentableContent()</code></td><td><span class="tag tag-added">新增</span></td><td>转换成内部协议，失败时 <code>reportIssue</code> 并返回 <code>nil</code></td><td>一处集中处理库外遵循的类型</td><td class="numeric">1</td></tr>
+      <tr><td>同上 · <code>NSWindow</code>、<code>NSAlert</code> 的扩展</td><td><span class="tag tag-changed">修改</span></td><td>公开遵循改成空扩展；实现挪到内部协议的遵循里，从 <code>public</code> 降为 internal</td><td>同上</td><td class="numeric">1</td></tr>
+      <tr><td><code>Navigation/Sheet.swift</code> · <code>SheetStyle</code></td><td><span class="tag tag-changed">修改</span></td><td><code>begin</code> 经 <code>presentableContent()</code> 取内容，取不到就 <code>didEnd()</code>；<code>end</code> 转换失败直接返回</td><td>不再读公开要求</td><td class="numeric">1</td></tr>
+      <tr><td><code>Navigation/Modal.swift</code> · <code>ModalLoopStyle</code></td><td><span class="tag tag-changed">修改</span></td><td>同上</td><td>同上</td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/…/PresentationTestSupport.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>UnsupportedWindowBackedContent</code> 与 <code>expectUnsupportedContentIssue(_:)</code>；补 <code>import AppKitNavigation</code></td><td>两个弹出方式的测试共用</td><td class="numeric">2</td></tr>
+      <tr><td><code>Tests/…/SheetPresentationTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增「不支持的内容」测试</td><td>覆盖 sheet 的新分支</td><td class="numeric">2</td></tr>
+      <tr><td><code>Tests/…/ModalPresentationTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增「不支持的内容」测试</td><td>覆盖 modal 的新分支</td><td class="numeric">2</td></tr>
+      <tr><td><code>Evolutions/0005-appkit-presentation-redesign.md</code></td><td><span class="tag tag-changed">修改</span></td><td>决策日志加一行指向本提案</td><td>0005 设计了那三个要求</td><td class="numeric">3</td></tr>
+      <tr><td><code>Evolutions/README.md</code>、<code>Documentations/README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>登记本提案</td><td>索引</td><td class="numeric">3</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details open>
+    <summary>协议与转换</summary>
+    <div class="details-body">
+<pre><code><span class="token-macro">@MainActor</span>
+<span class="token-keyword">public protocol</span> <span class="token-type">WindowBackedContent</span>: <span class="token-type">AnyObject</span> {}
+
+<span class="token-keyword">extension</span> <span class="token-type">NSWindow</span>: <span class="token-type">WindowBackedContent</span> {}
+<span class="token-keyword">extension</span> <span class="token-type">NSAlert</span>: <span class="token-type">WindowBackedContent</span> {}
+
+<span class="token-macro">@MainActor</span>
+<span class="token-keyword">protocol</span> <span class="token-type">PresentableWindowBackedContent</span>: <span class="token-type">WindowBackedContent</span> {
+  <span class="token-keyword">var</span> appKitNavigationWindow: <span class="token-type">NSWindow</span> { <span class="token-keyword">get</span> }
+  <span class="token-keyword">func</span> appKitNavigationBeginSheet(
+    attachedTo parentWindow: <span class="token-type">NSWindow</span>,
+    completionHandler: <span class="token-keyword">@escaping</span> <span class="token-macro">@MainActor</span> () -&gt; <span class="token-type">Void</span>
+  )
+  <span class="token-keyword">func</span> appKitNavigationRunModal()
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">WindowBackedContent</span> {
+  <span class="token-keyword">func</span> presentableContent() -&gt; (<span class="token-keyword">any</span> <span class="token-type">PresentableWindowBackedContent</span>)? {
+    <span class="token-keyword">if let</span> presentableContent = <span class="token-keyword">self as?</span> <span class="token-keyword">any</span> <span class="token-type">PresentableWindowBackedContent</span> {
+      <span class="token-keyword">return</span> presentableContent
+    }
+    reportIssue(<span class="token-string">"Content of type '\(Self.self)' could not be shown. …"</span>)
+    <span class="token-keyword">return nil</span>
+  }
+}</code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>两个 style 怎么用它</summary>
+    <div class="details-body">
+<pre><code><span class="token-comment">// SheetStyle.begin</span>
+<span class="token-keyword">guard let</span> parentWindow, <span class="token-keyword">let</span> presentableContent = content.presentableContent() <span class="token-keyword">else</span> {
+  didEnd()
+  <span class="token-keyword">return</span>
+}</code></pre>
+      <p><code>ModalLoopStyle.begin</code> 同理，在进入 <code>ModalStack.startLoop</code> 之前取内容；原来闭包里用 <code>nonisolated(unsafe)</code> 捕获 <code>content</code>，现在改为捕获转换后的内容。两个 <code>end</code> 转换失败直接返回，因为这样的内容在 <code>begin</code> 里已经结束了。</p>
+      <p><code>NSWindow</code> 的子类（App 自己的窗口子类、<code>NSSavePanel</code>、<code>NSOpenPanel</code>）继承 <code>NSWindow</code> 的遵循，转换照样成功。</p>
+    </div>
+  </details>
+  <details>
+    <summary>issue 的文字</summary>
+    <div class="details-body">
+<pre><code>Content of type '&lt;Type&gt;' could not be shown.
+
+Only 'NSWindow', its subclasses such as the save and open panels, and 'NSAlert' can be
+attached as a sheet or run as a modal. Conforming other types to 'WindowBackedContent' is
+not supported.</code></pre>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+  <details>
+    <summary>查证过的事实</summary>
+    <div class="details-body">
+      <ul>
+        <li>只有两个私有的弹出方式读这三个要求：<code>SheetStyle</code>（<code>Sheet.swift:157</code>）与 <code>ModalLoopStyle</code>（<code>Modal.swift:280</code>）。<code>modalSession(...)</code> 只收 <code>NSWindow</code>，不经过这个协议。</li>
+        <li>公开方法的泛型约束用 internal 协议会报 <code>method cannot be declared public because its generic parameter uses an internal type</code>；<code>@_spi</code> 协议也不能出现在不带 SPI 的公开签名里。</li>
+        <li>库里已有同样的手法：<code>BindingPresenter.swift:182</code> 用 <code>as? any DismissActionHost</code> 判断内部能力。</li>
+        <li>本库对误用一律 <code>reportIssue</code> 后继续运行（<code>Dismiss.swift:49</code>、<code>Push.swift:53</code> 等）；<code>SheetStyle.begin</code> 在父窗口已释放时直接 <code>didEnd()</code>，通用层把它当作用户关掉：复位 binding、调用一次 <code>onDismiss</code>。</li>
+        <li>下游：<code>/Volumes/Repositories/Private</code> 下除本库外没有代码遵循这个协议或调用 <code>_appKitNavigation…</code>。</li>
+        <li>Apple 的先例（SwiftUI 的 <code>View._makeView</code>、<code>ShapeStyle._apply</code>）正是现在「公开带下划线」的做法；这次有意偏离它。</li>
+        <li>Swift 没有「只能用、不能遵循」的协议，「遵循了也用不了」只能从编译期挪到运行期。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="alternatives">
+  <h2>替代方案</h2>
+  <details>
+    <summary>5 条，都已否决</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>保留带下划线的要求（现状）</strong>：与 SwiftUI 一致、有编译期检查，但成员仍公开挂在每个窗口和 alert 上。用户要求公开面上不留任何要求，否。</li>
+        <li><strong>每种内容各一套重载</strong>：重载从 10 个变成 20 个，0005 为砍掉这种重复才引入协议，否。</li>
+        <li><strong>在 style 里直接 <code>switch</code> 到具体类型</strong>：三处各一个 <code>switch</code>，加类型要改三处，否。</li>
+        <li><strong>转换失败时 <code>preconditionFailure</code></strong>：本库对误用统一 <code>reportIssue</code> 不崩溃，照项目惯例，否。</li>
+        <li><strong>协议改成 <code>@_spi</code> 或 <code>package</code></strong>：公开签名里用不了，编译不过，否。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <h3>源码兼容性</h3>
+  <p>调用 <code>sheet(...)</code>、<code>modal(...)</code> 的代码不受影响。破坏的只有两种文档早已写明不支持的写法：</p>
+  <ul>
+    <li>直接调用 <code>window._appKitNavigationRunModal()</code> 这类下划线成员：改后编译不过，改用 <code>modal(isPresented:)</code> 或 AppKit 自己的 API。</li>
+    <li>在库外让自己的类型遵循 <code>WindowBackedContent</code>：改后编译得过，但弹出时报告 issue、什么也不显示，改为返回 <code>NSWindow</code> 或 <code>NSAlert</code>。</li>
+  </ul>
+  <p>下游没有这两种代码，不提供废弃期过渡。</p>
+  <h3>ABI 兼容性</h3>
+  <p>不适用 —— 本库以 SPM 源码分发，使用方每次重新编译。</p>
+  <h3>文档与示例</h3>
+  <p>协议的文档注释改写；DocC 首页只列符号名、<code>swift-navigation-bindings</code> skill 不提要求、示例 App 只返回窗口和 alert，都不用改；0005 的决策日志加一行指向本提案。</p>
+  <h3>API 演进与废弃策略</h3>
+  <p>三个下划线成员直接删除，不保留废弃期，也不需要单独的 major 版本跃迁：它们从来不是受支持的 API。</p>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <ol>
+    <li><strong>协议改成标记协议，实现挪进内部协议，两个 style 改用转换</strong>（改动地图第 1–6 行）
+      <ul><li>行为：已有的 sheet 与 modal 测试（窗口、alert、存取面板）全部照旧通过。</li></ul>
+    </li>
+    <li><strong>不支持的内容报告 issue 并立即结束，补测试</strong>（第 7–9 行）
+      <ul>
+        <li>行为：<code>SheetPresentationTests.testContentOfAnUnsupportedTypeReportsAnIssueAndWritesFalseBack</code></li>
+        <li>行为：<code>ModalPresentationTests.testContentOfAnUnsupportedTypeReportsAnIssueAndWritesFalseBack</code></li>
+      </ul>
+    </li>
+    <li><strong>文档</strong>（第 10–11 行）</li>
+  </ol>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>6 条，最近一条：Implemented，编号 0015，落地到 main</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-11-27</td><td>Created as Draft</td><td>协议因为是公开方法的泛型约束而必须公开，但它的三个要求只是实现细节，却跟着公开挂在每个窗口和 alert 上</td></tr>
+          <tr><td class="numeric">2026-11-27</td><td>Accepted</td><td>用户批准去掉全部要求、改在运行时分派，接受失去编译期检查</td></tr>
+          <tr><td class="numeric">2026-11-27</td><td>库外遵循的类型报告 issue 并当作立即结束，不崩溃</td><td>与本库其他误用的处理方式一致；<code>begin</code> 里直接 <code>didEnd()</code> 是通用层已支持的路径</td></tr>
+          <tr><td class="numeric">2026-11-27</td><td>内部协议的要求保留 <code>appKitNavigation</code> 前缀</td><td>去掉前缀会与 <code>NSSavePanel.runModal()</code>、<code>NSAlert.window</code> 等 AppKit 成员撞名</td></tr>
+          <tr><td class="numeric">2026-11-27</td><td>实现完成，没有偏离方案</td><td>Xcode 27.2、macOS 27.2 上跑 <code>swift test --filter AppKitNavigationTests</code>，退出码 0：XCTest 77 条、Swift Testing 75 条全部通过（2 条 known issue 是 <code>CommonControlBindingTests</code> 原有的 <code>withKnownIssue</code>），两条新测试确认报告的正是这条 issue。没有另跑带 AppKitPlus trait 的构建，改动的三个文件不在 trait 条件里；没有生成 DocC，文档注释里的符号链接没变</td></tr>
+          <tr><td class="numeric">2026-11-27</td><td>Implemented，编号 0015，落地到 <code>main</code></td><td>用户看过后要求收尾；合并后的代码与测过的功能分支相同。文档判断：不需要使用指南，调用方要知道的只有「只支持窗口、面板和 alert」，已写在协议的文档注释里；不需要实现说明，内部协议与转换的理由写在本提案和代码注释里；没有新术语</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
