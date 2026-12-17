@@ -91,7 +91,7 @@ extension NSTableView {
         }
         let observationToken = ObserveToken {
             token.cancel()
-            MainActor._assumeIsolated {
+            MainActor.runOnMainThread {
                 observer.invalidate()
                 rowWait.cancel()
             }

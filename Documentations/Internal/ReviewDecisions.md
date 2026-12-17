@@ -49,6 +49,12 @@
 - **理由**：AppKit 那份已按 UTF-16 换算修好。UIKit 那份是上游拥有的代码，fork 保持与上游一致，在 fork 里改会让以后的合并持续冲突。
 - **复查条件**：上游自己修了，或者 fork 的 UIKit 用户撞上这个问题时。
 
+### 上游 `UIKitNavigation` 的控件绑定在后台线程取消 token 时崩溃
+
+- **裁决**：确认是同类问题，fork 内不修。（2026-12-17，用户确认）
+- **理由**：AppKit 的绑定在取消时直接调用 `MainActor.assumeIsolated`，token 又是 `Sendable`，在后台线程取消或最后释放就会 trap；这一点已在 AppKitNavigation 修好，有 `OffMainThreadCancellationTests` 守着。`Sources/UIKitNavigation/Bindings/UIControl.swift` 与 `UITextField.swift` 的取消逻辑是同样的写法，但属于上游拥有的代码，fork 保持与上游一致，在 fork 里改会让以后的合并持续冲突。
+- **复查条件**：上游自己修了，或者 fork 的 UIKit 用户撞上这个问题时。
+
 ### 视图控制器弹出与 push 的结束检测，和 `navigationDestination` 的记录写了两套
 
 - **裁决**：不是缺陷，暂缓合并。（2026-11-14）

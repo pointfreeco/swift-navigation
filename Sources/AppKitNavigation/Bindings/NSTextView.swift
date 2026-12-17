@@ -49,7 +49,7 @@ extension NSTextView {
         }
         let token = ObserveToken {
             bindingToken.cancel()
-            MainActor._assumeIsolated {
+            MainActor.runOnMainThread {
                 editObserver.invalidate()
             }
         }

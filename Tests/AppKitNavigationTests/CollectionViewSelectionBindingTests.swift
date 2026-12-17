@@ -142,6 +142,30 @@
       #expect(collectionView.delegate === secondDelegate)
     }
 
+    /// A token cancelled off the main thread takes its proxy away once the main thread gets to it,
+    /// which may be after the collection view is bound again.
+    @Test("binding again before an off-main-thread cancellation ends keeps the app's delegate")
+    func bindingAgainBeforeAnOffMainThreadCancellationEndsKeepsTheAppDelegate() async {
+      let (collectionView, dataSource) = makeCollectionView(symbols: ["star", "heart"])
+      let appDelegate = SelectionRecordingDelegate()
+      collectionView.delegate = appDelegate
+      @UIBinding var firstSelection: Set<String> = []
+      let firstToken = collectionView.bind(selection: $firstSelection, dataSource: dataSource)
+
+      cancelOnAnotherThread(firstToken)
+      @UIBinding var secondSelection: Set<String> = []
+      collectionView.bind(selection: $secondSelection, dataSource: dataSource)
+      await runMainQueue()
+      collectionView.selectAll(nil)
+
+      #expect(appDelegate.selectionCount == 1)
+      #expect(secondSelection == ["star", "heart"])
+      #expect(firstSelection.isEmpty)
+
+      collectionView.unbindSelection()
+      #expect(collectionView.delegate === appDelegate)
+    }
+
     @Test("a selected item made again by a reload still shows as selected")
     func reloadedItemStillShowsAsSelected() throws {
       let (collectionView, dataSource) = makeCollectionView(symbols: ["star", "heart"])

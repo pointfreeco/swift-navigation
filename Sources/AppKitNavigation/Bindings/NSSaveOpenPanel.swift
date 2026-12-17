@@ -27,15 +27,21 @@ extension NSSavePanel {
     /// - Returns: A token that stops writing to the binding once cancelled.
     @discardableResult
     public func bind(url binding: UIBinding<URL?>) -> ObserveToken {
-        // NB: The previous binding's token has to be cancelled before the new binding is stored.
-        //     Left to be released when its entry is replaced below, it would clear the binding it no
-        //     longer owns.
+        // NB: Cancels the previous binding's token, which the app may still hold. Its clean-up
+        //     clears only the binding it stored, never the one stored below, whenever it runs.
         unbindURL()
         let confirmedChoiceBindings = appKitNavigationConfirmedChoiceBindings
+        let bindingIdentifier = UUID()
         confirmedChoiceBindings.url = binding
+        confirmedChoiceBindings.urlBindingIdentifier = bindingIdentifier
         let observationToken = ObserveToken { [weak confirmedChoiceBindings] in
-            MainActor._assumeIsolated {
-                confirmedChoiceBindings?.url = nil
+            MainActor.runOnMainThread {
+                guard
+                    let confirmedChoiceBindings,
+                    confirmedChoiceBindings.urlBindingIdentifier == bindingIdentifier
+                else { return }
+                confirmedChoiceBindings.url = nil
+                confirmedChoiceBindings.urlBindingIdentifier = nil
             }
         }
         observationTokens[\NSSavePanel.url] = observationToken
@@ -77,10 +83,17 @@ extension NSOpenPanel {
         // NB: See 'NSSavePanel.bind(url:)'.
         unbindURLs()
         let confirmedChoiceBindings = appKitNavigationConfirmedChoiceBindings
+        let bindingIdentifier = UUID()
         confirmedChoiceBindings.urls = binding
+        confirmedChoiceBindings.urlsBindingIdentifier = bindingIdentifier
         let observationToken = ObserveToken { [weak confirmedChoiceBindings] in
-            MainActor._assumeIsolated {
-                confirmedChoiceBindings?.urls = nil
+            MainActor.runOnMainThread {
+                guard
+                    let confirmedChoiceBindings,
+                    confirmedChoiceBindings.urlsBindingIdentifier == bindingIdentifier
+                else { return }
+                confirmedChoiceBindings.urls = nil
+                confirmedChoiceBindings.urlsBindingIdentifier = nil
             }
         }
         observationTokens[\NSOpenPanel.urls] = observationToken
@@ -132,6 +145,11 @@ extension NSSavePanel {
 private final class ConfirmedChoiceBindings {
     var url: UIBinding<URL?>?
     var urls: UIBinding<[URL]>?
+    // NB: A token cancelled off the main thread lets go of its binding only once the main thread
+    //     gets to it, by which time the panel may have been bound again. These tell the binding
+    //     stored now apart from the earlier ones, so that letting go of one leaves a later one.
+    var urlBindingIdentifier: UUID?
+    var urlsBindingIdentifier: UUID?
 }
 
 @MainActor

@@ -110,6 +110,62 @@
       XCTAssertEqual(secondURLs, confirmedURLs)
     }
 
+    /// A token cancelled off the main thread lets go of its binding once the main thread gets to
+    /// it, which may be after the panel is bound again.
+    @MainActor
+    func testBindingASavePanelAgainBeforeAnOffMainThreadCancellationEndsKeepsTheNewBinding() {
+      let host = makeHost()
+      let confirmedURL = Self.makeUniqueURL()
+      @UIBinding var isPresented = false
+      @UIBinding var firstURL: URL?
+      @UIBinding var secondURL: URL?
+      let savePanel = NSSavePanel()
+      let firstToken = savePanel.bind(url: $firstURL)
+      cancelOnAnotherThread(firstToken)
+      savePanel.bind(url: $secondURL)
+      host.window.sheet(isPresented: $isPresented) { savePanel }
+
+      isPresented = true
+      XCTAssertTrue(
+        waitUntil(timeout: 8) { host.window.attachedSheet === savePanel },
+        "The save panel never appeared as a sheet"
+      )
+      guard confirm(savePanel, choosing: [confirmedURL]) else { return }
+
+      XCTAssertTrue(
+        waitUntil(timeout: 5) { !isPresented }, "Confirming the panel did not end the sheet"
+      )
+      XCTAssertNil(firstURL, "The cancelled binding was written")
+      XCTAssertEqual(secondURL, confirmedURL)
+    }
+
+    @MainActor
+    func testBindingAnOpenPanelAgainBeforeAnOffMainThreadCancellationEndsKeepsTheNewBinding() {
+      let host = makeHost()
+      let confirmedURLs = [Self.makeUniqueURL()]
+      @UIBinding var isPresented = false
+      @UIBinding var firstURLs: [URL] = []
+      @UIBinding var secondURLs: [URL] = []
+      let openPanel = NSOpenPanel()
+      let firstToken = openPanel.bind(urls: $firstURLs)
+      cancelOnAnotherThread(firstToken)
+      openPanel.bind(urls: $secondURLs)
+      host.window.sheet(isPresented: $isPresented) { openPanel }
+
+      isPresented = true
+      XCTAssertTrue(
+        waitUntil(timeout: 8) { host.window.attachedSheet === openPanel },
+        "The open panel never appeared as a sheet"
+      )
+      guard confirm(openPanel, choosing: confirmedURLs) else { return }
+
+      XCTAssertTrue(
+        waitUntil(timeout: 5) { !isPresented }, "Confirming the panel did not end the sheet"
+      )
+      XCTAssertEqual(firstURLs, [], "The cancelled binding was written")
+      XCTAssertEqual(secondURLs, confirmedURLs)
+    }
+
     @MainActor
     func testConfirmingAModalSavePanelWritesTheChosenURL() {
       let host = NSObject()
