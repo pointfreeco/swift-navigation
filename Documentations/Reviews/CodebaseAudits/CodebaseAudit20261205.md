@@ -218,6 +218,8 @@ fork 自有的 AppKitNavigation 整体结构清楚：弹出生命周期收进 `B
 - 第 4 条：`TableSelectionBindingTests` 新增 3 条测试。绑定的标识符还没有行时，每轮 run loop 查一次，行出现就选中；另有一条测试确认这次等待不会留住表格。
 - 第 5 条：`SheetPresentationTests` 新增 3 条测试。顺带修了相邻问题：等待锚点上屏时取消 token，内容以前仍会弹出。
 
+2026-12-17 补做待确认第 10 条：新增的 `OffMainThreadCancellationTests` 在子进程里从后台线程取消 8 种绑定的 token，修复前全部以 `SIGTRAP` 崩溃，判定改为 CONFIRMED。修法是取消时不在主线程就把拆除派发到主线程，`BindingPresenter` 原有的同样写法一并改用共用的 helper。延后拆除可能碰上此间新建的绑定，因此另修两处，各带测试：存取面板只清空自己存入的那个绑定（`PanelBindingTests` 新增 2 条）；集合视图装新代理前先拿掉还没拆的旧代理，否则 App 的 delegate 会挂在一个没人持有的代理后面（`CollectionViewSelectionBindingTests` 新增 1 条）。上游 `UIKitNavigation` 的 `UIControl`、`UITextField` 绑定有同样的写法，按用户决定登记进已裁决清单，不修。
+
 ## 下一轮
 
 - 改动集：自 `2842089d` 起的提交，包括上面这批修复。

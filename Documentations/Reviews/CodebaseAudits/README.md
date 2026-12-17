@@ -8,7 +8,7 @@
 
 | 模块 | 路径 | 源码行数 | 最近深审 | 深审时的提交 | 未结的严重问题 |
 |------|------|---------|---------|-------------|---------------|
-| AppKitNavigation | `Sources/AppKitNavigation/` | 6,498 | 2026-12-05 | `2842089d` | 0（5 条已在 `appkit-audit-fixes` 修复；另 1 待确认） |
+| AppKitNavigation | `Sources/AppKitNavigation/` | 6,498 | 2026-12-05 | `2842089d` | 0（第 1–5 条已在 `appkit-audit-fixes` 修复；待确认第 10 条 2026-12-17 证实并修复） |
 | AppKitNavigationTests | `Tests/AppKitNavigationTests/` | 5,102 | 从未（2026-12-05 只看了测试支撑文件） | — | — |
 | AppKit 案例 | `Examples/CaseStudies/AppKit/`、`Examples/CaseStudies/WiFiFeature/**/AppKit+*.swift` | 3,451 | 2026-12-05 | `2842089d` | 0 |
 | SwiftNavigation（上游） | `Sources/SwiftNavigation/` | 4,540 | 2026-12-05 | `2842089d` | 0（4 条已裁决不修；另 2 待确认，建议不修） |
