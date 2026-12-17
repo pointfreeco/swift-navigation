@@ -152,7 +152,7 @@ func establishBinding<Owner: NSObject, Value>(
   }
   let observationToken = ObserveToken { [weak actionProxy] in
     if let actionID {
-      MainActor._assumeIsolated {
+      MainActor.runOnMainThread {
         actionProxy?.removeBindingAction(for: actionID)
       }
     }

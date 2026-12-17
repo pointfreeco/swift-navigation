@@ -78,7 +78,7 @@ extension NSOutlineView {
         }
         let observationToken = ObserveToken {
             token.cancel()
-            MainActor._assumeIsolated {
+            MainActor.runOnMainThread {
                 expandObserver.invalidate()
                 collapseObserver.invalidate()
             }

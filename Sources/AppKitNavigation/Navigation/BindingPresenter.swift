@@ -107,15 +107,7 @@
       //     the presenter to stop, not letting it go.
       let observation = ObserveToken { [weak self] in
         updates.cancel()
-        guard Thread.isMainThread else {
-          DispatchQueue.main.async {
-            MainActor._assumeIsolated {
-              self?.stopFollowingTheBinding()
-            }
-          }
-          return
-        }
-        MainActor._assumeIsolated {
+        MainActor.runOnMainThread {
           self?.stopFollowingTheBinding()
         }
       }

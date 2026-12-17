@@ -184,7 +184,7 @@ extension NSCollectionView {
         let observationToken = ObserveToken { [weak self, weak delegateProxy] in
             token.cancel()
             observation.invalidate()
-            MainActor._assumeIsolated {
+            MainActor.runOnMainThread {
                 guard let self, let delegateProxy else { return }
                 self.removeDelegateProxy(delegateProxy)
             }
@@ -206,6 +206,12 @@ extension NSCollectionView {
     /// Puts a proxy in front of the collection view's delegate, and keeps it in front when the
     /// app sets another delegate.
     private func installDelegateProxy() -> CollectionViewDelegateProxy {
+        // NB: A binding whose token was cancelled off the main thread keeps its proxy in place
+        //     until the main thread gets to it. Taken away only after a new proxy has been put in
+        //     front of it, it would leave the app's delegate behind a proxy that nothing holds.
+        if let staleDelegateProxy = appKitNavigationDelegateProxy {
+            removeDelegateProxy(staleDelegateProxy)
+        }
         let delegateProxy = CollectionViewDelegateProxy()
         delegateProxy.forwardDelegate = delegate
         // NB: The collection view holds its delegate weakly.

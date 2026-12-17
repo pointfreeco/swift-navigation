@@ -240,7 +240,7 @@ extension NSPopUpButton {
         }
         let token = ObserveToken {
             bindingToken.cancel()
-            MainActor._assumeIsolated {
+            MainActor.runOnMainThread {
                 menuObserver.invalidate()
             }
         }
