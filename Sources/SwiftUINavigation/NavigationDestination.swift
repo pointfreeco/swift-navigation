@@ -12,6 +12,7 @@
     /// - Parameters:
     ///   - item: A binding to the data presented, or `nil` if nothing is currently presented.
     ///   - destination: A view builder that defines a view to display when `item` is not `nil`.
+    @_disfavoredOverload
     public func navigationDestination<D, C: View>(
       item: Binding<D?>,
       @ViewBuilder destination: @escaping (D) -> C
@@ -59,11 +60,14 @@
     ///   - destination: A closure returning the content of the destination.
     @_disfavoredOverload
     public func navigationDestination<D, C: View>(
-      item: Binding<D?>,
+      // NB: This binding is optional to rank this overload below the one above, which is also
+      //     disfavored. Otherwise closures that work with both a value and a binding, such as
+      //     '{ _ in … }', are ambiguous when SwiftUI's own overload is not viable.
+      item: Binding<D?>?,
       @ViewBuilder destination: @escaping (Binding<D>) -> C
     ) -> some View {
-      navigationDestination(item: item) { _ in
-        Binding(unwrapping: item).map(destination)
+      navigationDestination(isPresented: item.map { Binding($0) } ?? .constant(false)) {
+        item.flatMap { Binding(unwrapping: $0) }.map(destination)
       }
     }
   }
