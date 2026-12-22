@@ -88,10 +88,7 @@ final class TextStateTests: XCTestCase {
           """#
         )
       }
-    #endif
 
-    // LocalizedStringResource is Darwin-only, matching the source API guard.
-    #if CustomDump && canImport(Darwin)
       @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
       func testTextStateLocalizedStringResource() {
         var dump = ""

@@ -124,8 +124,6 @@ public struct TextState: Equatable, Hashable, Sendable {
         bundle: Bundle?,
         comment: StaticString?
       )
-    #endif
-    #if canImport(Darwin)
       case localizedStringResource(LocalizedStringResourceBox)
     #endif
     case verbatim(String)
@@ -134,11 +132,6 @@ public struct TextState: Equatable, Hashable, Sendable {
       switch (lhs, rhs) {
       case (.concatenated(let l1, let l2), .concatenated(let r1, let r2)):
         return l1 == r1 && l2 == r2
-      #if canImport(Darwin)
-        case (.concatenated, .localizedStringResource),
-          (.localizedStringResource, .concatenated):
-          return false
-      #endif
       case (.concatenated, .verbatim),
         (.verbatim, .concatenated):
         // NB: We do not attempt to equate concatenated cases.
@@ -146,17 +139,18 @@ public struct TextState: Equatable, Hashable, Sendable {
       case (.verbatim(let lhs), .verbatim(let rhs)):
         return lhs == rhs
 
-      #if canImport(Darwin)
+      #if canImport(SwiftUI)
         case (.verbatim(let string), .localizedStringResource(let resource)),
           (.localizedStringResource(let resource), .verbatim(let string)):
           return string == resource.asString()
 
         case (.localizedStringResource(let lhs), .localizedStringResource(let rhs)):
           return lhs.asString() == rhs.asString()
-      #endif
-      #if canImport(SwiftUI)
+
         case (.concatenated, .localizedStringKey),
-          (.localizedStringKey, .concatenated):
+          (.localizedStringKey, .concatenated),
+          (.concatenated, .localizedStringResource),
+          (.localizedStringResource, .concatenated):
           // NB: We do not attempt to equate concatenated cases.
           return false
         case (
@@ -195,9 +189,7 @@ public struct TextState: Equatable, Hashable, Sendable {
       #if canImport(SwiftUI)
         case .localizedStringKey(let key, let tableName, let bundle, let comment):
           hasher.combine(key.formatted(tableName: tableName, bundle: bundle, comment: comment))
-      #endif
 
-      #if canImport(Darwin)
         case .localizedStringResource(let resource):
           hasher.combine(resource.asString())
       #endif
@@ -211,7 +203,7 @@ public struct TextState: Equatable, Hashable, Sendable {
 
 // MARK: - LocalizedStringResourceBox
 
-#if canImport(Darwin)
+#if canImport(SwiftUI)
   struct LocalizedStringResourceBox: @unchecked Sendable {
     // REVISIT: Make 'Any' into 'any Sendable' when minimum deployment target is iOS 18
     let value: Any
@@ -219,6 +211,19 @@ public struct TextState: Equatable, Hashable, Sendable {
     @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
     init(_ resource: LocalizedStringResource) {
       self.value = resource
+    }
+
+    func asText() -> Text {
+      guard
+        #available(iOS 16, macOS 13, tvOS 16, watchOS 9, *),
+        let resource = value as? LocalizedStringResource
+      else {
+        preconditionFailure(
+          "LocalizedStringResourceBox should only be exposed where LocalizedStringResource is available."
+        )
+      }
+
+      return Text(resource)
     }
 
     func asString(locale: Locale? = nil) -> String {
@@ -266,9 +271,7 @@ extension TextState {
         comment: comment
       )
     }
-  #endif
 
-  #if canImport(Darwin)
     @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
     public init(
       _ resource: LocalizedStringResource
@@ -532,21 +535,6 @@ extension TextState {
     }
   }
 
-  extension LocalizedStringResourceBox {
-    func asText() -> Text {
-      guard
-        #available(iOS 16, macOS 13, tvOS 16, watchOS 9, *),
-        let resource = value as? LocalizedStringResource
-      else {
-        preconditionFailure(
-          "LocalizedStringResourceBox should only be exposed where LocalizedStringResource is available."
-        )
-      }
-
-      return Text(resource)
-    }
-  }
-
   extension Text {
     public init(_ state: TextState) {
       let text: Text
@@ -692,9 +680,7 @@ extension String {
           bundle: bundle,
           comment: comment
         )
-    #endif
 
-    #if canImport(Darwin)
       case .localizedStringResource(let resourceBox):
         self = resourceBox.asString(locale: locale)
     #endif
