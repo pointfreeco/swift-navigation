@@ -395,6 +395,15 @@
       return observe { [weak self] transaction in
         guard let self else { return }
         if let unwrappedItem = UIBinding(item) {
+          if let presented = presentedByID[key], presented.isDismissed {
+            // NB: The controller was dismissed, but 'item' was set again before 'nil' was observed.
+            //     Finish the old presentation so that a new one can start.
+            if let controller = presented.controller {
+              dismiss(controller, transaction)
+            }
+            inFlightController = nil
+            presentedByID[key] = nil
+          }
           if let presented = presentedByID[key] {
             guard let presentationID = presented.presentationID,
               presentationID != id(unwrappedItem.wrappedValue)
@@ -413,7 +422,16 @@
               item.wrappedValue = nil
             }
           }
-          childController._UIKitNavigation_onDismiss = onDismiss
+          childController._UIKitNavigation_onDismiss = { [weak self, weak childController] in
+            if let self {
+              // NB: Ignore controllers that have already been replaced, or 'item' would be cleared
+              //     for the new one.
+              guard let presented = presentedByID[key], presented.controller === childController
+              else { return }
+              presented.isDismissed = true
+            }
+            onDismiss()
+          }
           if #available(iOS 17, macOS 14, tvOS 17, watchOS 10, *) {
             childController.traitOverrides.dismiss = UIDismissAction { _ in
               onDismiss()
@@ -540,6 +558,7 @@
   private final class Presented {
     weak var controller: UIViewController?
     let presentationID: AnyHashable?
+    var isDismissed = false
     deinit {
       // NB: This can only be assumed because it is held in a UIViewController and is guaranteed to
       //     deinit alongside it on the main thread. If we use this other places we should force it

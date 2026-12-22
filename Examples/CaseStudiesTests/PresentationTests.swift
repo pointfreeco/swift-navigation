@@ -227,6 +227,70 @@ final class PresentationTests: XCTestCase {
   }
 
   @MainActor
+  func testPushViewController_Pop_RepresentImmediately() async throws {
+    class Child: ViewController {
+      var onPop: (() -> Void)?
+      override func didMove(toParent parent: UIViewController?) {
+        super.didMove(toParent: parent)
+        if parent == nil { onPop?() }
+      }
+    }
+    class VC: ViewController {
+      @UIBindable var model = Model()
+      var onFirstPop: (() -> Void)?
+      override func viewDidLoad() {
+        super.viewDidLoad()
+        navigationDestination(isPresented: $model.isPushed) { [weak self] in
+          let child = Child()
+          child.onPop = self?.onFirstPop
+          self?.onFirstPop = nil
+          return child
+        }
+      }
+    }
+    let vc = VC()
+    vc.onFirstPop = { [weak vc] in
+      XCTAssertEqual(vc?.model.isPushed, false)
+      vc?.model.isPushed = true
+    }
+    let nav = UINavigationController(rootViewController: vc)
+    try await setUp(controller: nav)
+
+    vc.model.isPushed = true
+    await assertEventuallyEqual(nav.viewControllers.count, 2)
+    try await Task.sleep(for: .seconds(1))
+
+    let child = nav.viewControllers.last
+    nav.popViewController(animated: true)
+    try await Task.sleep(for: .seconds(1))
+    XCTAssertEqual(nav.viewControllers.count, 2)
+    XCTAssertNotIdentical(nav.viewControllers.last, child)
+    XCTAssertEqual(vc.model.isPushed, true)
+
+    vc.model.isPushed = false
+    await assertEventuallyEqual(nav.viewControllers.count, 1)
+  }
+
+  @MainActor
+  func testPushViewController_StateDismissal_RepresentWhilePopping() async throws {
+    let vc = BasicViewController()
+    let nav = UINavigationController(rootViewController: vc)
+    try await setUp(controller: nav)
+
+    vc.model.isPushed = true
+    await assertEventuallyEqual(nav.viewControllers.count, 2)
+    try await Task.sleep(for: .seconds(1))
+
+    vc.model.isPushed = false
+    try await Task.sleep(for: .seconds(0.2))
+    vc.model.isPushed = true
+
+    try await Task.sleep(for: .seconds(1))
+    XCTAssertEqual(nav.viewControllers.count, 2)
+    XCTAssertEqual(vc.model.isPushed, true)
+  }
+
+  @MainActor
   func testPushViewController_TraitDismissal() async throws {
     let vc = BasicViewController()
     let nav = UINavigationController(rootViewController: vc)
@@ -632,6 +696,55 @@ final class PresentationTests: XCTestCase {
     await assertEventuallyNotNil(vc.presentedViewController)
 
     XCTAssertEqual(counter.count, 2)
+  }
+
+  @MainActor
+  func testRepresentImmediatelyAfterDismissal() async throws {
+    class Child: ViewController {
+      var onDisappear: (() -> Void)?
+      override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        onDisappear?()
+      }
+    }
+    class VC: ViewController {
+      @UIBindable var model = Model()
+      var onDismissCount = 0
+      var onFirstDisappear: (() -> Void)?
+      override func viewDidLoad() {
+        super.viewDidLoad()
+        present(isPresented: $model.isPresented) { [weak self] in
+          self?.onDismissCount += 1
+        } content: { [weak self] in
+          let child = Child()
+          child.onDisappear = self?.onFirstDisappear
+          self?.onFirstDisappear = nil
+          return child
+        }
+      }
+    }
+    let vc = VC()
+    vc.onFirstDisappear = { [weak vc] in
+      XCTAssertEqual(vc?.model.isPresented, false)
+      vc?.model.isPresented = true
+    }
+    try await setUp(controller: vc)
+
+    vc.model.isPresented = true
+    await assertEventuallyNotNil(vc.presentedViewController)
+    try await Task.sleep(for: .seconds(1))
+
+    let child = vc.presentedViewController
+    child?.dismiss(animated: true)
+    try await Task.sleep(for: .seconds(1.5))
+    XCTAssertNotNil(vc.presentedViewController)
+    XCTAssertNotIdentical(vc.presentedViewController, child)
+    XCTAssertEqual(vc.model.isPresented, true)
+    XCTAssertEqual(vc.onDismissCount, 1)
+
+    vc.model.isPresented = false
+    await assertEventuallyNil(vc.presentedViewController)
+    await assertEventuallyEqual(vc.onDismissCount, 2)
   }
 }
 
