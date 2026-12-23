@@ -12,6 +12,10 @@
     /// - Parameters:
     ///   - item: A binding to the data presented, or `nil` if nothing is currently presented.
     ///   - destination: A view builder that defines a view to display when `item` is not `nil`.
+    @available(iOS, introduced: 16, obsoleted: 17, message: "Item must be 'Hashable'")
+    @available(macOS, introduced: 13, obsoleted: 14, message: "Item must be 'Hashable'")
+    @available(tvOS, introduced: 16, obsoleted: 17, message: "Item must be 'Hashable'")
+    @available(watchOS, introduced: 9, obsoleted: 10, message: "Item must be 'Hashable'")
     public func navigationDestination<D, C: View>(
       item: Binding<D?>,
       @ViewBuilder destination: @escaping (D) -> C
@@ -62,7 +66,7 @@
       item: Binding<D?>,
       @ViewBuilder destination: @escaping (Binding<D>) -> C
     ) -> some View {
-      navigationDestination(item: item) { _ in
+      navigationDestination(isPresented: Binding(item)) {
         Binding(unwrapping: item).map(destination)
       }
     }
