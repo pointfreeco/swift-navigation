@@ -261,6 +261,57 @@
       #expect(menuItem.state == .off)
     }
 
+    @Test("only the menu item of the bound value shows a checkmark")
+    func menuItemOfTheBoundValueShowsTheCheckmark() async {
+      @UIBinding var weight = Weight.regular
+      let menuItems = Weight.allCases.map { NSMenuItem(title: $0.title, isOn: $weight, equals: $0) }
+      #expect(menuItems.map(\.state) == [.off, .on, .off])
+
+      weight = .bold
+      await Task.yield()
+      #expect(menuItems.map(\.state) == [.off, .off, .on])
+    }
+
+    @Test("choosing a menu item that stands for a value takes the value on")
+    func choosingAMenuItemTakesItsValueOn() async {
+      @UIBinding var weight = Weight.regular
+      let menuItems = Weight.allCases.map { NSMenuItem(title: $0.title, isOn: $weight, equals: $0) }
+
+      choose(menuItems[0])
+      await Task.yield()
+
+      #expect(weight == .light)
+      #expect(menuItems.map(\.state) == [.on, .off, .off])
+    }
+
+    @Test("choosing the menu item of the bound value again keeps the value")
+    func choosingTheMenuItemOfTheBoundValueKeepsIt() async {
+      @UIBinding var weight = Weight.regular
+      let menuItem = NSMenuItem(title: "Regular", isOn: $weight, equals: .regular)
+
+      choose(menuItem)
+      await Task.yield()
+
+      #expect(weight == .regular)
+      #expect(menuItem.state == .on)
+    }
+
+    @Test("a menu item can stand for no value at all")
+    func menuItemCanStandForNoValue() async {
+      @UIBinding var tag: String? = "Red"
+      let noTagItem = NSMenuItem(title: "No Tag", isOn: $tag, equals: nil)
+      let redItem = NSMenuItem(title: "Red", isOn: $tag, equals: "Red")
+      #expect(noTagItem.state == .off)
+      #expect(redItem.state == .on)
+
+      choose(noTagItem)
+      await Task.yield()
+
+      #expect(tag == nil)
+      #expect(noTagItem.state == .on)
+      #expect(redItem.state == .off)
+    }
+
     // MARK: - Helpers
 
     /// What a menu does when the user chooses one of its items: it sends the item's action, and

@@ -44,13 +44,36 @@
     }
   }
 
+  /// Waits until the main run loop has run out of work three times over.
+  ///
+  /// Tables settle their selection, and bindings look for a row they are missing, when the run
+  /// loop is about to wait. How long that takes depends on what else is running, so a test that
+  /// slept instead failed on a busy machine. Once is not enough: settling the selection gives the
+  /// bindings work to do, and what they do may have to settle in turn.
+  @MainActor
+  func waitUntilMainRunLoopIsIdle() async {
+    for _ in 0..<3 {
+      await withCheckedContinuation { continuation in
+        let observer = CFRunLoopObserverCreateWithHandler(
+          nil, CFRunLoopActivity.beforeWaiting.rawValue, false, CFIndex.max
+        ) { _, _ in
+          continuation.resume()
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+      }
+    }
+  }
+
   /// A control whose binding takes apart something only the main thread may touch when its token
   /// is cancelled.
   enum BoundControl: String, CaseIterable, Codable, Sendable {
     case slider
+    case progressIndicator
     case popUpButton
     case textView
     case tableView
+    case tableViewContextMenu
+    case tableViewFocus
     case outlineView
     case collectionView
     case savePanel
@@ -71,6 +94,11 @@
         let slider = NSSlider()
         token = slider.bind(value: $value)
         control = slider
+      case .progressIndicator:
+        @UIBinding var isAnimated = false
+        let progressIndicator = NSProgressIndicator()
+        token = progressIndicator.bind(isAnimated: $isAnimated)
+        control = progressIndicator
       case .popUpButton:
         @UIBinding var choice = "first"
         let popUpButton = NSPopUpButton()
@@ -88,6 +116,15 @@
         token = tableView.bind(
           selection: $selection, row: { _ in nil }, itemIdentifier: { _ in nil }
         )
+        control = tableView
+      case .tableViewContextMenu:
+        let tableView = NSTableView()
+        token = tableView.contextMenu(itemIdentifier: { $0 }, update: { _, _ in })
+        control = tableView
+      case .tableViewFocus:
+        @UIBinding var isFocused = false
+        let tableView = NSTableView()
+        token = tableView.bind(focus: $isFocused)
         control = tableView
       case .outlineView:
         @UIBinding var expandedItems: Set<Int> = []

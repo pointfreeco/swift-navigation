@@ -59,6 +59,64 @@
       #expect(value == 5)
     }
 
+    @Test("a slider stays in step with a binding to a double")
+    func sliderStaysInStepWithADouble() async {
+      @UIBinding var value: Double = 0.1
+      let slider = NSSlider(value: $value)
+      #expect(slider.doubleValue == 0.1)
+
+      value = 0.7
+      await Task.yield()
+      #expect(slider.doubleValue == 0.7)
+
+      slider.doubleValue = 0.3
+      sendAction(of: slider)
+      #expect(value == 0.3)
+    }
+
+    @Test("a stepper stays in step with a binding to an integer")
+    func stepperStaysInStepWithAnInteger() async {
+      @UIBinding var value: Int = 3
+      let stepper = NSStepper(value: $value)
+      #expect(stepper.integerValue == 3)
+
+      value = 7
+      await Task.yield()
+      #expect(stepper.integerValue == 7)
+
+      stepper.integerValue = 5
+      sendAction(of: stepper)
+      #expect(value == 5)
+    }
+
+    @Test("binding a slider to another number type replaces its previous binding")
+    func bindingASliderToAnotherNumberTypeReplacesTheBinding() {
+      @UIBinding var firstValue: Float = 0.25
+      @UIBinding var secondValue: Double = 0.5
+      let slider = NSSlider(value: $firstValue)
+
+      slider.bind(value: $secondValue)
+      slider.doubleValue = 0.75
+      sendAction(of: slider)
+
+      #expect(firstValue == 0.25)
+      #expect(secondValue == 0.75)
+    }
+
+    @Test("binding a stepper to another number type replaces its previous binding")
+    func bindingAStepperToAnotherNumberTypeReplacesTheBinding() {
+      @UIBinding var firstValue: Int = 1
+      @UIBinding var secondValue: Double = 2
+      let stepper = NSStepper(value: $firstValue)
+
+      stepper.bind(value: $secondValue)
+      stepper.doubleValue = 5
+      sendAction(of: stepper)
+
+      #expect(firstValue == 1)
+      #expect(secondValue == 5)
+    }
+
     @Test("a date picker stays in step with its binding")
     func datePickerStaysInStep() async {
       @UIBinding var date = Date(timeIntervalSinceReferenceDate: 0)

@@ -9,6 +9,9 @@ class NSControlBindingsViewController: XiblessViewController<NSView>, AppKitCase
     to bind an observable model to various `NSControl`s. For the most part it works exactly \
     as it does in SwiftUI. Just use `$model` to construct an object that can derive bindings, \
     and then use simple dot-syntax to decide which field you want to derive a binding for.
+
+    The progress indicator only shows a value, so it reads one from the model instead. Gesture \
+    recognizers run closures the way controls do: click the box to count your clicks.
     """
     @UIBindable var model = Model()
 
@@ -21,6 +24,10 @@ class NSControlBindingsViewController: XiblessViewController<NSView>, AppKitCase
         segmentControl.bind(selectedSegment: $model.segment)
         let slider = NSSlider(value: $model.sliderValue)
         slider.widthAnchor.constraint(equalToConstant: 180).isActive = true
+        let progressIndicator = NSProgressIndicator()
+        progressIndicator.maxValue = 1
+        progressIndicator.bind(value: { [unowned self] in model.sliderValue })
+        progressIndicator.widthAnchor.constraint(equalToConstant: 180).isActive = true
         let stepperValueLabel = makeValueLabel()
         let stepper = NSStepper(value: $model.stepperValue)
         let `switch` = NSSwitch(isOn: $model.isOn)
@@ -29,6 +36,14 @@ class NSControlBindingsViewController: XiblessViewController<NSView>, AppKitCase
         textField.bind(selection: $model.textSelection)
         textField.bezelStyle = .roundedBezel
         textField.widthAnchor.constraint(equalToConstant: 200).isActive = true
+        let clickCountLabel = makeValueLabel()
+        let clickArea = NSBox()
+        clickArea.titlePosition = .noTitle
+        clickArea.widthAnchor.constraint(equalToConstant: 64).isActive = true
+        clickArea.heightAnchor.constraint(equalToConstant: 28).isActive = true
+        let clickRecognizer = NSClickGestureRecognizer()
+        clickRecognizer.addAction { [unowned self] _ in model.clickCount += 1 }
+        clickArea.addGestureRecognizer(clickRecognizer)
         let modelLabel = makeWrappingLabel()
         modelLabel.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         modelLabel.textColor = .secondaryLabelColor
@@ -42,9 +57,11 @@ class NSControlBindingsViewController: XiblessViewController<NSView>, AppKitCase
                         FormRow("Date picker", accessories: [datePicker]),
                         FormRow("Segmented control", accessories: [segmentControl]),
                         FormRow("Slider", accessories: [slider]),
+                        FormRow("Progress", accessories: [progressIndicator]),
                         FormRow("Stepper", accessories: [stepperValueLabel, stepper]),
                         FormRow("Switch", accessories: [`switch`]),
                         FormRow("Text field", accessories: [textField]),
+                        FormRow("Click gesture", accessories: [clickCountLabel, clickArea]),
                     ]
                 ),
                 FormSection(
@@ -58,6 +75,7 @@ class NSControlBindingsViewController: XiblessViewController<NSView>, AppKitCase
 
         observe { [unowned self] in
             stepperValueLabel.stringValue = model.stepperValue.formatted()
+            clickCountLabel.stringValue = model.clickCount == 1 ? "1 click" : "\(model.clickCount) clicks"
 
             let textSelection = model.textSelection.map {
                 self.model.text.range(for: $0.range)
@@ -65,6 +83,7 @@ class NSControlBindingsViewController: XiblessViewController<NSView>, AppKitCase
 
             modelLabel.stringValue = """
             MyModel(
+              clickCount: \(model.clickCount),
               color: \(model.color.description),
               date: \(model.date),
               focus: \(model.focus.map(String.init(describing:)) ?? "nil"),
@@ -82,13 +101,14 @@ class NSControlBindingsViewController: XiblessViewController<NSView>, AppKitCase
     @MainActor
     @Observable
     final class Model: HashableObject {
+        var clickCount = 0
         var color: NSColor = .systemBlue
         var date = Date()
         var focus: Focus?
         var isOn = false
         var segment = Segment.columnA
-        var sliderValue: Float = 0.5
-        var stepperValue: Double = 5
+        var sliderValue = 0.5
+        var stepperValue = 5
         var text = "Blob"
         var textSelection: AppKitTextSelection?
 

@@ -1,13 +1,13 @@
 # Draft - AppKit 控件绑定第三批：列表的右键菜单、双击与多选，单选勾号，焦点，手势与数值
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-25
-- **最后更新**: 2026-12-25
+- **最后更新**: 2026-12-26
 - **所属愿景**: 无
 - **关联提案**: [0003](0003-appkit-common-control-bindings.md)、[0004](0004-appkit-table-selection-bindings.md)、[0009](0009-appkit-more-control-bindings.md)（前两批控件绑定与表格选中，本提案接着补）；[0012](0012-appkit-remove-shim.md)（不交换系统方法，本提案遵守）
 - **实现分支 / PR**: `appkit-list-and-focus-bindings`
-- **配套文档**: 待定
+- **配套文档**: 无（用法在各方法的文档注释与 DocC 首页）
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -53,6 +53,10 @@
 - **小实验：右键菜单怎么知道针对哪几行** —— 结论：在 `menuNeedsUpdate` 里读 `clickedRow` 就够。右键点行时是那一行，点空白处是 -1，不改变选区；用 `showContextMenuForSelection(_:)` 唤出时，它是选区里的一行。菜单为空时 AppKit 不显示菜单。没验证的：macOS 15 上从键盘唤出时 `clickedRow` 的取值，模拟的 Control-Return 按键没能唤出菜单。
 - **小实验：任意视图的焦点能不能观察** —— 结论：能。对视图观察 `\.window?.firstResponder`，焦点移入、移出、视图加进窗口、移出窗口都会通知，两个系统一致。头文件写明 `NSWindow.firstResponder` 支持 KVO（`NSWindow.h:388`）。
 - **小实验：diffable 数据源会不会反过来持有表格** —— 结论：`NSTableViewDiffableDataSource` 不会，所以把 `dataSource.itemIdentifier(forRow:)` 直接传给绑定不会循环引用。证据：只留数据源时，表格已经释放。
+- **小实验：表格没设过 `doubleAction` 时，读它得到什么** —— 结论：表格、大纲、浏览器返回的是 `action`，路径控件返回 `nil`，两个系统一致。所以判断「App 有没有自己的双击动作」要拿它和 `action` 比，而且要在换掉 `action` 之前比。
+- **小实验：表格更新快照后选区怎样变** —— 结论：`apply(_:animatingDifferences: false)` 会把 AppKit 自带 diffable 数据源的表格选区整个清空，哪怕行一个没变，而且不发通知、不触发 KVO；带动画时选区跟着条目走，选中的行被删掉会发通知。0004 里「应用快照时表格自己会让选中跟着条目走」只对带动画的成立。
+- **小实验：不允许空选区的表格，应用不带动画的快照后怎样** —— 结论：AppKit 清空选区后，在 `apply` 返回之前就改选第一行，并照常发出选中变化的通知。
+- **小实验：按住鼠标期间表格与 run loop 是什么状态** —— 结论：macOS 26 在按下时就改了选区，两个系统在拖选途中也逐行改，但都要到松开才发通知；从按下到松开，两个系统的 run loop 都处在事件跟踪模式。
 - 以上实验都是一次性小程序，没有进仓库、没有分支。
 
 ## 提议方案
@@ -64,7 +68,7 @@
 - 点在空白处：空数组。闭包可以照样加菜单项（例如「新建」），什么都不加就不弹菜单。
 - 从键盘唤出：整个选区。
 
-**列表的双击**：`NSTableView.addDoubleAction(…)`，与现有的 `addAction` 对应，返回可以移除它的标识。只在双击落在某一行上时调用闭包，表头和空白处不算。带 `itemIdentifier:` 的版本直接交出条目。App 原来设的 `doubleAction` 照常触发。
+**列表的双击**：`NSTableView.addDoubleAction(…)`，与现有的 `addAction` 对应，返回可以移除它的标识。只在双击落在某一行上时调用闭包，表头和空白处不算。带 `itemIdentifier:` 的版本直接交出条目。加闭包不改变表格原来对双击的反应：有 `doubleAction` 的照常触发它，没有的照旧两下都触发 `action`。
 
 **双击动作的接管**：`TargetActionProxy` 学会 `doubleAction`。
 
@@ -76,7 +80,9 @@
 
 - 表格是实情：用户改了选区，写回的就是当前选中的行；选中的行被删掉、被筛掉、被折叠隐藏时，它们的标识从集合里移走。这样「删除所选」不会动到看不见的条目，也与单选绑定写回 `nil` 的规则一致。
 - 模型写进来的标识暂时没有行时留在集合里，等行出现再选上，与单选绑定相同。
+- 不带动画的快照会悄悄清空选区，绑定察觉后按集合重新选上，已经没有行的标识照上一条移走。单选绑定同样重新选上，但条目已经不在时模型保留原值，与它现在的行为相同。
 - 表格要由 App 打开 `allowsMultipleSelection`。
+- 不允许空选区（`allowsEmptySelection = false`）的表格是例外：选区被清空时 AppKit 当场改选第一行并发通知，与 App 自己选中无从区分，绑定会跟着变成第一项。单选绑定一直如此，文档注释里写明，建议这类表格用带动画的快照。
 
 **菜单项的单选勾号**：`NSMenuItem.bind(isOn:equals:)` 与 `NSMenuItem(title:isOn:equals:keyEquivalent:)`。绑定的值等于这一项的值时打勾，选中它就把值写进模型；再选一次已经打勾的项，值不变。做在单个菜单项上，所以右键菜单、下拉按钮、主菜单都能用，一个菜单里也能放几组。
 
@@ -124,18 +130,23 @@
 | `Sources/AppKitNavigation/Bindings/TargetActionProxy.swift` · `TargetActionProxy` | 修改 | 接管并转发 `doubleAction`；27 上按需接管；存双击闭包 | 修 bug，并支撑双击 | 4 |
 | 同上 · `DoubleActionSending` | 新增 | internal 协议，`NSTableView`、`NSPathControl`、`NSBrowser` 遵循 | 三种控件的 `doubleAction` 没有共同的声明 | 4 |
 | `Sources/AppKitNavigation/Bindings/NSTableViewDoubleAction.swift` | 新增 | `addDoubleAction` 两个重载、`removeDoubleAction(for:)`、`removeAllDoubleActions()` | 双击 | 4 |
-| `Sources/AppKitNavigation/Bindings/NSTableView.swift` · `NSTableView` | 修改 | 单选与多选共用一个私有实现；加两个 `Set` 重载；`RowWait` 改为等一组标识 | 多选 | 5 |
+| `Sources/AppKitNavigation/Bindings/NSTableView.swift` · `NSTableView` | 修改 | 加两个 `Set` 重载，单选改走同一个实现 | 多选 | 5 |
+| 同上 · `RowSelectionSynchronizer` | 新增 | 私有类，管选中、写回、等行出现、察觉选区被清空；取代 `RowWait` | 单选与多选共用 | 5 |
+| `Sources/AppKitNavigation/Internal/RunLoopWait.swift` · `RunLoopWait` | 修改 | 加 `onEachTurn(_:)`，每轮 run loop 在画面提交之前调用一次 | 察觉没有任何通知的变化 | 5 |
 | `Sources/AppKitNavigation/Bindings/AppKitPlusDataSources.swift` | 修改 | 表格、大纲各加一个 `Set` 重载 | AppKitPlus 数据源的多选 | 5 |
 | `Sources/AppKitNavigation/Bindings/NSTableViewContextMenu.swift` | 新增 | `contextMenu(itemIdentifier:update:)`、`removeContextMenu()`，私有的 `ContextMenuPresenter` | 右键菜单 | 6 |
 | `Sources/AppKitNavigation/Bindings/NSView.swift` · `NSView` | 新增 | `bind(focus:equals:)`、`bind(focus:)`、`unbindFocus()` | 任意视图的焦点 | 7 |
 | `Sources/AppKitNavigation/Bindings/NSTextField.swift` · `NSTextField` | 修改 | 公开的 `bind(focus:…)` 移走，通知那一段留作 internal 的观察方法 | 子类扩展不能重新声明父类扩展里的同名方法 | 7 |
-| `Tests/AppKitNavigationTests/CommonControlBindingTests.swift` | 修改 | 滑块、步进器、菜单项单选的测试 | 覆盖步骤 1、2 | 1、2 |
+| `Tests/AppKitNavigationTests/ControlBindingRoundTripTests.swift` | 修改 | 滑块、步进器的测试 | 覆盖步骤 1 | 1 |
+| `Tests/AppKitNavigationTests/CommonControlBindingTests.swift` | 修改 | 菜单项单选的测试 | 覆盖步骤 2 | 2 |
 | `Tests/AppKitNavigationTests/NSProgressIndicatorTests.swift` | 修改 | 进度值的测试 | 覆盖步骤 1 | 1 |
 | `Tests/AppKitNavigationTests/GestureRecognizerActionTests.swift` | 新增 | 手势闭包的测试 | 覆盖步骤 3 | 3 |
 | `Tests/AppKitNavigationTests/TargetActionTests.swift` | 修改 | App 的 `doubleAction` 不丢的回归测试（XCTest，拷进虚拟机也能跑） | bug 只在 26 及以下出现 | 4 |
 | `Tests/AppKitNavigationTests/TableDoubleActionTests.swift` | 新增 | 双击闭包的测试 | 覆盖步骤 4 | 4 |
 | `Tests/AppKitNavigationTests/TableSelectionBindingTests.swift`、`AppKitPlusDataSourceBindingTests.swift` | 修改 | 多选的测试 | 覆盖步骤 5 | 5 |
+| `Tests/AppKitNavigationTests/TableSelectionTrackingTests.swift` | 新增 | 按住鼠标与手势期间不改动选区的测试 | 覆盖步骤 5 | 5 |
 | `Tests/AppKitNavigationTests/TableContextMenuTests.swift` | 新增 | 右键菜单的测试 | 覆盖步骤 6 | 6 |
+| `Tests/AppKitNavigationTests/OffMainThreadCancellationTests.swift` | 修改 | 加右键菜单与焦点两种绑定 | 它们的 token 也可能在后台线程取消 | 6、7 |
 | `Tests/AppKitNavigationTests/ViewFocusTests.swift` | 新增 | 表格、文本视图、自定义视图的焦点测试 | 覆盖步骤 7 | 7 |
 | `Tests/AppKitNavigationTests/TextFieldFocusTests.swift` | 修改 | 加「进窗口后再给焦点」一条 | 文本框的新行为 | 7 |
 | `Examples/CaseStudies/AppKit/AppKit+NSControlBindingsViewController.swift` | 修改 | 滑块改 `Double`、步进器改 `Int`，加进度条与点击手势两行 | 演示步骤 1、3 | 8 |
@@ -163,7 +174,7 @@ AppKitNavigation/Bindings
 +   owner.doubleAction            taken over with them; on 27 only once a double action is added
 +   doubleActions                 closures of NSTableView.addDoubleAction
   NSTableView                     inherited by NSOutlineView
-~   bindSelectedRows              one implementation behind both selections
++   RowSelectionSynchronizer      one implementation behind both selections
       bind(selection: Item?)
 +     bind(selection: Set<Item>)
 +   addDoubleAction               -> TargetActionProxy
@@ -316,7 +327,7 @@ extension NSTableView {
 
   // Context menu
   @discardableResult
-  public func contextMenu<ItemIdentifier: Hashable>(
+  public func contextMenu<ItemIdentifier>(
     itemIdentifier: @escaping (_ row: Int) -> ItemIdentifier?,
     update: @escaping (_ menu: NSMenu, _ identifiers: [ItemIdentifier]) -> Void
   ) -> ObserveToken
@@ -373,36 +384,35 @@ extension NSPathControl: DoubleActionSending {}
 extension NSBrowser: DoubleActionSending {}
 ```
 
-- 27 以下，`init(owner:)` 接管 `target` / `action` 时，若控件是 `DoubleActionSending` 且设了 `doubleAction`，记下它并换成 `invokeDoubleAction(_:)`。原来没设就保持没设，第二下点击继续发 `action`，与现在一样。
+- 先换掉 `action` 再读 `doubleAction`：跟着变的，说明 App 没有自己的双击动作；没变的就是 App 显式设的，哪怕它原来和 `action` 相同。
+- 27 以下，`init(owner:)` 接管 `target` / `action` 时，若控件是 `DoubleActionSending` 且有自己的双击动作，记下它并换成 `invokeDoubleAction(_:)`。原来没有就保持没有，第二下点击继续发 `action`，与现在一样。
 - `addDoubleAction(on:)`：还没接管 target 就先接管，再确保 `doubleAction` 指向 `invokeDoubleAction(_:)`。27 上接管后，原来的 `action` 换成只做转发的 `forwardAction(_:)`：闭包动作和绑定在 27 上已经由 `primaryActionTriggered` 触发，不能再跑一次。原来没有 `action` 就不设。
-- `invokeDoubleAction(_:)`：先把 App 的 `doubleAction` 发给原来的 target（为 `nil` 时照旧沿响应链找），再依次调用闭包。
-- 闭包侧读 `clickedRow`，小于 0 就不调用。
+- 代理弱引用原来的 target，与 AppKit 自己一致。target 多半是持有表格的视图控制器，强引用会让它、表格和代理互相留住。
+- `invokeDoubleAction(_:)`：先把 App 的 `doubleAction` 发给原来的 target（为 `nil` 时照旧沿响应链找），没有的就照 `action` 处理第二下点击，再依次调用闭包。
+- 被双击的行与条目在做任何事之前先查好，App 的双击动作或前面的闭包删了行，后面的闭包拿到的仍是用户双击的那一项。`clickedRow` 小于 0 就不调用。
 
 ### 多选的选中同步
 
-`bindSelectedRows(read:write:row:itemIdentifier:)` 是单选与多选共用的私有实现，形状照 `NSCollectionView.bindSelectedItems`：单选把可选值读成至多一个元素的集合，写回时取第一个。
+`RowSelectionSynchronizer` 是私有类，单选与多选共用：单选把可选值读成至多一个元素的集合，写回时取 `selectedRow`（表格允许多选时它是最后选中的那一行，与以前相同）。它记着上次与绑定一致时选中了哪些标识、哪些行。
 
-- 模型变化：找到每个标识的行，一次 `selectRowIndexes` 选上，期间挡住回声。还有标识没有行时，每轮 run loop 查一次；其中任何一个有了行，就重新选一遍，再等剩下的。
-- 选中变化的通知：写回当前选中各行的标识，并停止等待。
+- **模型变化**：找到每个标识的行，一次 `selectRowIndexes` 选上，期间挡住回声。查到的行号超出表格当前行数的，当作还没有行，因为模型可能比表格先更新。
+- **失去行的标识**：原来选中、现在查不到行的，多选时从集合移走；从没有过行的，继续等。
+- **选中变化的通知**：写回当前选中各行的标识。变化只是因为有行没了时（剩下的正好是原来选中、现在还有行的那些），还在等行的标识继续留着；模型这时已经换了新值、绑定还没来得及应用的，不写回，免得旧选区的消失盖掉新选择。
+- **每轮 run loop 空闲前检查一次**：选区从有变空、又没有通知，就是被悄悄清空了，重新选上；还有标识没有行时，看有没有哪个出现了行。鼠标正按在这张表格上、或表格的手势正在进行时，不管是这个检查还是模型变化都先不动选区，等用户松手后再对一次，因为表格这时已经改了选区、还没通知。鼠标按在别处的（比如拖滑块带动选中）不受影响。检查排在画面提交之前，选区不会闪一下。平时只看一次选区空不空，与弹出期间每轮检查的现有取舍相同（见已裁决清单）。
 
 ### 右键菜单
 
 `ContextMenuPresenter` 是私有的 `NSObject`，挂在表格的关联对象上，兼任菜单的 `delegate`。`contextMenu` 新建一个 `NSMenu` 设给 `tableView.menu`；`removeContextMenu()` 或取消返回的 token 时，表格的菜单仍是它建的那个才清掉，App 后来换上的不动。
 
 ```swift
-let clickedRow = tableView.clickedRow
-let selectedRows = tableView.selectedRowIndexes
-let isOpenedFromKeyboard = NSApplication.shared.currentEvent?.type == .keyDown
-let rows: IndexSet =
-  if isOpenedFromKeyboard || selectedRows.contains(clickedRow) {
-    selectedRows
-  } else if clickedRow >= 0 {
-    [clickedRow]
-  } else {
-    []
+private var rowsForContextMenu: IndexSet {
+  if NSApplication.shared.currentEvent?.type == .keyDown {
+    return selectedRowIndexes
   }
-menu.removeAllItems()
-update(menu, rows.compactMap(itemIdentifier))
+  guard clickedRow >= 0 else { return [] }
+  return selectedRowIndexes.contains(clickedRow)
+    ? selectedRowIndexes : IndexSet(integer: clickedRow)
+}
 ```
 
 键盘那个判断留给没验证过的 macOS 15；在 26 和 27 上，只看 `clickedRow` 就已经得到选区。
@@ -419,10 +429,12 @@ update(menu, rows.compactMap(itemIdentifier))
 
 纯新增，除一处换了声明位置：`bind(focus:)`、`bind(focus:equals:)` 从 `NSTextField` 的扩展移到 `NSView` 的扩展。`textField.bind(focus:…)` 的写法照旧能编；只有用方法引用写出 `NSTextField.bind(focus:)` 全名的代码需要改，搜过 11 个下游项目，没有这种写法。
 
-行为上有两处变化：
+行为上有四处变化：
 
 - 文本框绑定焦点时还不在窗口里、模型又已经要求它有焦点的，进窗口后会得到焦点；以前不会。
 - macOS 14 到 26 上，库接管过的表格、路径控件、浏览器，App 先设好的 `doubleAction` 会恢复触发。
+- 库接管过的控件、菜单项、工具栏项与字体、颜色面板，不再留住 App 设的 target；target 释放后，动作沿响应链走，与 AppKit 原本的行为一致。
+- 单选绑定的表格，应用不带动画的快照之后，选中的行会恢复；以前选区变空、模型还留着旧值。
 
 ### 下游影响
 
@@ -440,7 +452,7 @@ update(menu, rows.compactMap(itemIdentifier))
    - 行为：同一个控件换一种数值类型重新绑定后，旧的绑定不再写回
    - 行为：进度闭包返回数值时，进度条显示它并退出不确定状态
    - 行为：进度闭包返回 `nil` 时，进度条切到不确定状态并播放动画
-   - 行为：同时绑定了 `isAnimated` 时，进度绑定不改动画开关
+   - 行为：同时绑定了 `isAnimated` 时，动画开关归它管，进度切换确定与不确定之后也不变
    - 行为：闭包读到的模型变化后，进度条跟着变；`unbindValue()` 之后不再变
 2. **菜单项的单选勾号** —— `NSMenuItem.swift` 与测试
    - 行为：只有等于绑定值的那一项打勾
@@ -453,16 +465,23 @@ update(menu, rows.compactMap(itemIdentifier))
    - 行为：移除闭包后不再运行
 4. **双击** —— `TargetActionProxy.swift`、`NSTableViewDoubleAction.swift` 与测试
    - 行为：macOS 26 上，App 设了 `doubleAction` 的表格加了闭包动作后，双击仍然触发它（先在虚拟机里看到失败，再修）
+   - 行为：`doubleAction` 与 `action` 设成同一个方法时，双击也照常触发
    - 行为：路径控件绑定 `url` 之后，App 的 `doubleAction` 仍然触发
    - 行为：双击一行，闭包收到这一行，或它的条目
    - 行为：双击表头或空白处，闭包不运行，App 的 `doubleAction` 照常触发
-   - 行为：App 的 `action` 在加了双击闭包之后仍然触发，且只触发一次
+   - 行为：App 的 `action` 在加了双击闭包之后，每次点击仍然触发一次
+   - 行为：没有自己的 `doubleAction` 的表格，加了双击闭包之后，两下点击仍然都触发 `action`
    - 行为：`addAction` 的闭包在加了双击闭包之后，每次动作仍只运行一次
+   - 行为：前面的闭包删掉了被双击的条目，后面的闭包仍收到它
    - 行为：移除双击闭包后不再运行
 5. **多选** —— `NSTableView.swift`、`AppKitPlusDataSources.swift` 与测试
    - 行为：表格的多个选中行与集合双向同步
    - 行为：绑定自己选行时不写回
-   - 行为：选中的行被移除后，它的标识从集合里移走，其余的留下
+   - 行为：选中的行被移除后，它的标识从集合里移走，其余的留下，快照带不带动画都一样
+   - 行为：不带动画的快照之后，还在的选中行恢复选中，单选也一样
+   - 行为：按住鼠标点击或拖选期间，绑定不改动选区，列表在后台刷新时也一样
+   - 行为：拖动别的控件带动选中时，表格实时跟随
+   - 行为：模型刚选了新条目、旧的选中行就消失时，新选择保留
    - 行为：大纲折叠父项后，被隐藏的选中项从集合里移走
    - 行为：还没有行的标识留在集合里，行出现后选上
    - 行为：用户在等待期间改了选区，以用户的选区为准
@@ -490,7 +509,18 @@ update(menu, rows.compactMap(itemIdentifier))
 
 ## 实测结果
 
-实现后填写。
+| 检查 | 结果 |
+|---|---|
+| macOS 27.2.1 上的全部 AppKit 测试（`swift test --filter AppKitNavigationTests`） | 通过：默认 trait 152 条 Swift Testing、99 条 XCTest；打开 `AppKitPlus` trait 157 条、121 条。各有 2 条已知问题，合入前就有 |
+| macOS 26.6.2 虚拟机 | 通过：Swift Testing 133 条，XCTest 25 条（双击与动作、进度条、按住鼠标期间的选区）。双击与选区这两类的回归测试在旧代码上都失败过 |
+| 真实点击的小 App：慢点击、拖选、⌘ 点击、双击、边拖滑块边刷新列表 | 两个系统各连跑 3 次全部正确。修复前 macOS 26 错 4 项，27 错 1 项 |
+| CaseStudies 的 macOS 版 | 编译通过 |
+| 生成 DocC | 新接口没有新的警告 |
+
+没做的验证：
+
+- 示例页面没有人工点过：交互式操作要用户另外提出。
+- macOS 14、15 没有跑过：没有这两个系统的环境。
 
 ## 后续项
 
@@ -511,3 +541,11 @@ update(menu, rows.compactMap(itemIdentifier))
 | 2026-12-25 | 进度条收闭包，不收 `UIBinding` | 进度是单向的，MacKedUpdater 里就是只读属性，做不成 `UIBinding` |
 | 2026-12-25 | 单选勾号做在菜单项上，不做整个菜单的选项生成 | 一个菜单里常有几组选项和别的命令，做在单项上才能自由组合；选项随模型变化的菜单目前没有用例 |
 | 2026-12-25 | Accepted | 用户批准，开始实现。可选工序：步骤 3 至 7 几步同时做，其余步骤在当前会话里做，不带验收 |
+| 2026-12-25 | 代理改为弱引用 App 的 target | 实现双击时发现强引用会形成环：视图控制器持有表格，表格持有代理，代理又留住视图控制器；macOS 27 上加双击闭包会新引入这个泄漏，27 以下则一直都在 |
+| 2026-12-25 | `contextMenu` 的标识类型不要求 `Hashable` | 实现里用不到，去掉约束更通用 |
+| 2026-12-25 | 加了双击闭包的表格，没有自己的 `doubleAction` 时第二下点击照旧触发 `action` | 测试发现这类表格读 `doubleAction` 得到的是 `action`，原写法会把代理自己的方法发给 App 而崩溃；改成照旧触发后，加闭包不改变表格原来的任何反应，移除时也不必特殊处理 |
+| 2026-12-25 | 绑定每轮 run loop 检查一次选区，被悄悄清空就重新选上 | 不带动画的快照清空选区时没有任何信号，不检查就做不到「删掉的行移出集合」。单选一并受益，但条目不在时保留原值，不改现有 App 的模型 |
+| 2026-12-25 | 测试改为等 run loop 空闲，不再固定睡 100 毫秒 | 机器忙时 100 毫秒内主线程没有空闲过，原有的两条测试也会失败 |
+| 2026-12-26 | 按鼠标按下的位置判断用户是不是正在选 | 否了「比较选区差异」：App 自己改的选区也会被当成用户在选。鼠标按在别处时，比如拖滑块带动选中，表格照常跟随 |
+| 2026-12-26 | 不允许空选区的表格不特殊处理 | AppKit 清空选区后自己改选第一行，与 App 主动选中无从区分；写进文档注释与已裁决清单 |
+| 2026-12-26 | 实现完成，待用户看过后收尾 | 用法写在各方法的文档注释与 DocC 首页，不另写使用指南与实现说明；没有新术语 |

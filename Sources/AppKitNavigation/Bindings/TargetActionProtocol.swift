@@ -2,7 +2,23 @@
 @_spi(Internals) public import SwiftNavigation
 public import AppKit
 
-/// A protocol used to extend `NSControl, NSMenuItem...`.
+/// An object that sends an action to a target: a control, a menu item, a toolbar item, a gesture
+/// recognizer or the color panel.
+///
+/// The library's bindings and closure actions hang off the target-action pair. `addAction(_:)`
+/// runs a closure each time the object sends its action, and hands it the object:
+///
+/// ```swift
+/// let pressRecognizer = NSPressGestureRecognizer()
+/// pressRecognizer.addAction { [unowned self] recognizer in
+///   if recognizer.state == .began { model.showDetails() }
+/// }
+/// ```
+///
+/// Set a `target` and an `action` of your own before the first binding or closure action; both
+/// keep working next to them. Setting them later disconnects the bindings and closures of
+/// everything but controls on macOS 27 and later, and there too the closures of a table's
+/// ``AppKit/NSTableView/addDoubleAction(_:)``.
 @MainActor
 public protocol TargetActionProtocol: NSObject, Sendable {
   var target: AnyObject? { set get }

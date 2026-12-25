@@ -10,7 +10,8 @@ class OptionBindingsViewController: XiblessViewController<NSView>, AppKitCaseStu
   moves the other two.
 
   A segmented control that lets you pick any number of segments binds each segment to a Bool of \
-  its own, and a menu item binds its checkmark to a Bool.
+  its own, and a menu item binds its checkmark to a Bool. Menu items can also share a binding, \
+  each for a value of its own, which lets the user pick one of them.
 
   The tag pop-up makes its items from options that change: "New Tag…" adds a tag to the model, \
   and the pop-up grows an item for it. "New Tag…" is an item of the app's own, which the binding \
@@ -49,6 +50,12 @@ class OptionBindingsViewController: XiblessViewController<NSView>, AppKitCaseStu
     let viewOptionsButton = NSPopUpButton(frame: .zero, pullsDown: true)
     viewOptionsButton.addItem(withTitle: "View options")
     viewOptionsButton.menu?.addItem(NSMenuItem(title: "Show the grid", isOn: $model.showsGrid))
+    viewOptionsButton.menu?.addItem(.separator())
+    for fruit in Fruit.allCases {
+      viewOptionsButton.menu?.addItem(
+        NSMenuItem(title: fruit.title, isOn: $model.fruit, equals: fruit)
+      )
+    }
 
     let tagPopUpButton = NSPopUpButton(frame: .zero, pullsDown: false)
     tagPopUpButton.bind(
@@ -95,8 +102,9 @@ class OptionBindingsViewController: XiblessViewController<NSView>, AppKitCaseStu
           rows: [FormRow("Style", accessories: [styleControl])]
         ),
         FormSection(
-          "A menu item's checkmark",
-          rows: [FormRow("Grid", accessories: [viewOptionsButton])]
+          "Menu checkmarks",
+          footer: "The first menu item follows a Bool. The others follow the fruit, one for each.",
+          rows: [FormRow("Grid and fruit", accessories: [viewOptionsButton])]
         ),
         FormSection(
           "Options that change",

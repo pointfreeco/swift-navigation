@@ -61,6 +61,52 @@
       #expect(selectedItem == "Cherries")
     }
 
+    @Test("a table with a reorderable data source keeps several selected rows in step")
+    func reorderableTableSelectedRowsStayInStep() async {
+      let tableView = NSTableView()
+      tableView.allowsMultipleSelection = true
+      tableView.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Track")))
+      let dataSource = NSTableViewDiffableReorderableDataSource<Int, String>(tableView: tableView) {
+        _, _, _, track in
+        NSTextField(labelWithString: track)
+      }
+      var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
+      snapshot.appendSections([0])
+      snapshot.appendItems(["Intro", "Verse", "Chorus"])
+      dataSource.apply(snapshot, animatingDifferences: false, completion: nil)
+      @UIBinding var selectedTracks: Set<String> = ["Intro", "Chorus"]
+
+      tableView.bind(selection: $selectedTracks, dataSource: dataSource)
+      #expect(tableView.selectedRowIndexes == [0, 2])
+
+      selectedTracks = ["Verse"]
+      await Task.yield()
+      #expect(tableView.selectedRowIndexes == [1])
+
+      // NB: What the table does when the user Command-clicks another row.
+      tableView.selectRowIndexes([2], byExtendingSelection: true)
+      #expect(selectedTracks == ["Verse", "Chorus"])
+    }
+
+    /// An item inside a collapsed group has the row -1 with this data source, not `nil`.
+    @Test("an outline with an AppKitPlus data source keeps several selected rows in step")
+    func outlineSelectedRowsStayInStep() async {
+      let (outlineView, dataSource) = makeOutline()
+      outlineView.allowsMultipleSelection = true
+      @UIBinding var selectedItems: Set<String> = ["Fruit", "Cherries"]
+
+      outlineView.bind(selection: $selectedItems, dataSource: dataSource)
+      #expect(outlineView.selectedRowIndexes == [0])
+      #expect(selectedItems == ["Fruit", "Cherries"])
+
+      selectedItems = ["Vegetables"]
+      await Task.yield()
+      #expect(outlineView.selectedRowIndexes == [1])
+
+      outlineView.selectRowIndexes([0], byExtendingSelection: true)
+      #expect(selectedItems == ["Fruit", "Vegetables"])
+    }
+
     private func makeOutline() -> (NSOutlineView, NSOutlineViewDiffableDataSource<String>) {
       let outlineView = NSOutlineView()
       let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Item"))
