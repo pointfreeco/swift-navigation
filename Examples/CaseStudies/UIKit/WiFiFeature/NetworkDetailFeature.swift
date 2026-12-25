@@ -1,13 +1,13 @@
+import IssueReporting
 import SwiftUI
 import UIKitNavigation
-import XCTestDynamicOverlay
 
 @MainActor
 @Observable
 class NetworkDetailModel {
   var forgetAlertIsPresented = false
   var onConfirmForget: () -> Void = {
-    XCTFail("NetworkDetailModel.onConfirmForget unimplemented.")
+    reportIssue("NetworkDetailModel.onConfirmForget unimplemented.")
   }
   let network: Network
   let selectedNetworkID: Network.ID?
