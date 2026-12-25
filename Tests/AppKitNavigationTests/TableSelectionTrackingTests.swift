@@ -12,11 +12,12 @@
   final class TableSelectionTrackingTests: XCTestCase {
     /// AppKit tracks the mouse in this mode on every release, through gesture recognizers too.
     @MainActor
-    func testSelectionIsLeftAloneWhileTheRunLoopTracksEvents() {
+    func testSelectionIsLeftAloneWhileTheMouseIsDownInTheTable() throws {
       let list = CategoryList()
       @UIBinding var selectedCategories: Set<String> = ["Colors"]
       list.tableView.bind(selection: $selectedCategories, dataSource: list.dataSource)
 
+      try pressMouse(in: list.window, at: list.pointInTheTable)
       list.reload()
       turnRunLoop(in: .eventTracking)
       XCTAssertEqual(list.tableView.selectedRowIndexes, [])
@@ -60,7 +61,7 @@
 
     /// A list that refreshes in the background has the binding look its rows up again.
     @MainActor
-    func testRowsBeingSelectedStaySelectedWhenTheBindingLooksItsRowsUpAgain() {
+    func testRowsBeingSelectedStaySelectedWhenTheBindingLooksItsRowsUpAgain() throws {
       let list = CategoryList()
       @UIBinding var refreshCount = 0
       @UIBinding var selectedCategories: Set<String> = ["Colors"]
@@ -73,6 +74,7 @@
         itemIdentifier: list.dataSource.itemIdentifier(forRow:)
       )
 
+      try pressMouse(in: list.window, at: list.pointInTheTable)
       list.tableView.unreportedRowIndexes = [1, 2]
       refreshCount += 1
       turnRunLoop(in: .eventTracking)
@@ -87,15 +89,92 @@
 
     /// Dragging a slider, say, tracks events too, and may well be what moves the selection.
     @MainActor
-    func testTableFollowsTheBindingWhileSomethingElseTracksEvents() {
+    func testTableFollowsTheBindingWhileTheMouseIsDownElsewhere() throws {
       let list = CategoryList()
       @UIBinding var selectedCategory: String? = "Colors"
       list.tableView.bind(selection: $selectedCategory, dataSource: list.dataSource)
+      try pressMouse(in: list.window, at: list.pointNextToTheTable)
+
+      selectedCategory = "Weather"
+      turnRunLoop(in: .eventTracking)
+      XCTAssertEqual(list.tableView.selectedRowIndexes, [2])
+
+      // NB: The slider changes the list too, which drops the table's selection.
+      selectedCategory = "Shapes"
+      list.reload()
+      turnRunLoop(in: .eventTracking)
+      XCTAssertEqual(list.tableView.selectedRowIndexes, [1])
+    }
+
+    /// An animated snapshot moves the selected rows along without reporting anything.
+    @MainActor
+    func testTableFollowsTheBindingAfterItsRowsHaveMoved() throws {
+      let list = CategoryList()
+      @UIBinding var selectedCategory: String? = "Colors"
+      list.tableView.bind(selection: $selectedCategory, dataSource: list.dataSource)
+      list.show(["Airports", "Colors", "Shapes", "Weather"], isAnimated: true)
+      turnRunLoop(in: .default)
+      XCTAssertEqual(list.tableView.selectedRowIndexes, [1])
+      try pressMouse(in: list.window, at: list.pointNextToTheTable)
 
       selectedCategory = "Weather"
       turnRunLoop(in: .eventTracking)
 
-      XCTAssertEqual(list.tableView.selectedRowIndexes, [2])
+      XCTAssertEqual(list.tableView.selectedRowIndexes, [3])
+    }
+
+    /// The row the user presses is where the selected row used to be.
+    @MainActor
+    func testPressedRowStaysSelectedAfterTheRowsHaveMoved() throws {
+      let list = CategoryList()
+      @UIBinding var refreshCount = 0
+      @UIBinding var selectedCategory: String? = "Colors"
+      list.tableView.bind(
+        selection: $selectedCategory,
+        row: { [dataSource = list.dataSource] category in
+          _ = refreshCount
+          return dataSource.row(forItemIdentifier: category)
+        },
+        itemIdentifier: list.dataSource.itemIdentifier(forRow:)
+      )
+      list.show(["Airports", "Colors", "Shapes", "Weather"], isAnimated: true)
+      turnRunLoop(in: .default)
+
+      try pressMouse(in: list.window, at: list.pointInTheTable)
+      list.tableView.unreportedRowIndexes = [0]
+      refreshCount += 1
+      turnRunLoop(in: .eventTracking)
+
+      XCTAssertEqual(list.tableView.selectedRowIndexes, [0])
+    }
+
+    /// Makes a press of the mouse button the application's current event, which it is while the
+    /// mouse is tracked.
+    @MainActor
+    private func pressMouse(in window: NSWindow, at location: NSPoint) throws {
+      // NB: An event for a window that was made this very turn comes out somewhere else.
+      turnRunLoop(in: .default)
+      let mouseDown = try XCTUnwrap(
+        NSEvent.mouseEvent(
+          with: .leftMouseDown,
+          location: location,
+          modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime,
+          windowNumber: window.windowNumber,
+          context: nil,
+          eventNumber: 0,
+          clickCount: 1,
+          pressure: 1
+        )
+      )
+      NSApplication.shared.postEvent(mouseDown, atStart: true)
+      let dequeuedEvent = NSApplication.shared.nextEvent(
+        matching: .leftMouseDown, until: .distantPast, inMode: .default, dequeue: true
+      )
+      XCTAssertNotNil(dequeuedEvent)
+      XCTAssertEqual(NSApplication.shared.currentEvent?.type, .leftMouseDown)
+      XCTAssert(NSApplication.shared.currentEvent?.window === window)
+      XCTAssertEqual(NSApplication.shared.currentEvent?.locationInWindow, location)
     }
 
     /// Runs the main run loop in `mode` for long enough that it is about to wait several times.
@@ -112,14 +191,32 @@
     }
   }
 
-  /// A table of three categories with a diffable data source.
+  /// A table of three categories with a diffable data source, in the left half of a window that is
+  /// never shown.
   @MainActor
   private final class CategoryList {
+    let window: NSWindow
     let tableView = PartlyReportingTableView()
     let dataSource: NSTableViewDiffableDataSource<Int, String>
+    let pointNextToTheTable = NSPoint(x: 180, y: 80)
+
+    var pointInTheTable: NSPoint {
+      let rowRect = tableView.rect(ofRow: 0)
+      return tableView.convert(NSPoint(x: 20, y: rowRect.midY), to: nil)
+    }
 
     init() {
       _ = NSApplication.shared
+      window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 240, height: 160),
+        styleMask: [.titled],
+        backing: .buffered,
+        defer: false
+      )
+      window.isReleasedWhenClosed = false
+      let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 120, height: 160))
+      scrollView.documentView = tableView
+      window.contentView?.addSubview(scrollView)
       tableView.allowsMultipleSelection = true
       tableView.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Category")))
       dataSource = NSTableViewDiffableDataSource(tableView: tableView) { _, _, _, _ in NSView() }
@@ -128,10 +225,14 @@
 
     /// Applies the same items without animating, which drops the table's selection without a word.
     func reload() {
+      show(["Colors", "Shapes", "Weather"], isAnimated: false)
+    }
+
+    func show(_ categories: [String], isAnimated: Bool) {
       var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
       snapshot.appendSections([0])
-      snapshot.appendItems(["Colors", "Shapes", "Weather"])
-      dataSource.apply(snapshot, animatingDifferences: false)
+      snapshot.appendItems(categories)
+      dataSource.apply(snapshot, animatingDifferences: isAnimated)
     }
   }
 
