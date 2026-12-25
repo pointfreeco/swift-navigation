@@ -181,7 +181,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <h1><span class="proposal-number">Draft</span> AppKit 控件绑定第三批：列表的右键菜单、双击与多选，单选勾号，焦点，手势与数值</h1>
   <dl class="meta">
     <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-25</dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-26</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>原文</dt><dd><code>draft-appkit-list-and-focus-bindings.md</code></dd></div>
   </dl>
@@ -807,7 +807,23 @@ progressIndicator.bind(value: { [<span class="token-keyword">unowned self</span>
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>检查</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td>macOS 27.2.1 上的全部 AppKit 测试（<code>swift test --filter AppKitNavigationTests</code>）</td><td>通过：默认 trait 152 条 Swift Testing、99 条 XCTest；打开 <code>AppKitPlus</code> trait 157 条、121 条。各有 2 条已知问题，合入前就有</td></tr>
+      <tr><td>macOS 26.6.2 虚拟机</td><td>通过：Swift Testing 133 条，XCTest 25 条（双击与动作、进度条、按住鼠标期间的选区）。双击与选区这两类的回归测试在旧代码上都失败过</td></tr>
+      <tr><td>真实点击的小 App：慢点击、拖选、⌘ 点击、双击、边拖滑块边刷新列表</td><td>两个系统各连跑 3 次全部正确。修复前 macOS 26 错 4 项，27 错 1 项</td></tr>
+      <tr><td>CaseStudies 的 macOS 版</td><td>编译通过</td></tr>
+      <tr><td>生成 DocC</td><td>新接口没有新的警告</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>没做的验证：</p>
+  <ul>
+    <li>示例页面没有人工点过：交互式操作要用户另外提出。</li>
+    <li>macOS 14、15 没有跑过：没有这两个系统的环境。</li>
+  </ul>
 </section>
 
 <section id="follow-ups">
@@ -822,7 +838,7 @@ progressIndicator.bind(value: { [<span class="token-keyword">unowned self</span>
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>14 条</summary>
+    <summary>17 条</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -842,6 +858,9 @@ progressIndicator.bind(value: { [<span class="token-keyword">unowned self</span>
           <tr><td class="numeric">2026-12-25</td><td>加了双击闭包的表格，没有自己的 <code>doubleAction</code> 时第二下点击照旧触发 <code>action</code></td><td>测试发现这类表格读 <code>doubleAction</code> 得到的是 <code>action</code>，原写法会把代理自己的方法发给 App 而崩溃；改成照旧触发后，加闭包不改变表格原来的任何反应，移除时也不必特殊处理</td></tr>
           <tr><td class="numeric">2026-12-25</td><td>绑定每轮 run loop 检查一次选区，被悄悄清空就重新选上</td><td>不带动画的快照清空选区时没有任何信号，不检查就做不到「删掉的行移出集合」。单选一并受益，但条目不在时保留原值，不改现有 App 的模型</td></tr>
           <tr><td class="numeric">2026-12-25</td><td>测试改为等 run loop 空闲，不再固定睡 100 毫秒</td><td>机器忙时 100 毫秒内主线程没有空闲过，原有的两条测试也会失败</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>按鼠标按下的位置判断用户是不是正在选</td><td>否了「比较选区差异」：App 自己改的选区也会被当成用户在选。鼠标按在别处时，比如拖滑块带动选中，表格照常跟随</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>不允许空选区的表格不特殊处理</td><td>AppKit 清空选区后自己改选第一行，与 App 主动选中无从区分；写进文档注释与已裁决清单</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>实现完成，待用户看过后收尾</td><td>用法写在各方法的文档注释与 DocC 首页，不另写使用指南与实现说明；没有新术语</td></tr>
         </tbody>
       </table>
       </div>
