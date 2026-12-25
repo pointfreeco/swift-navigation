@@ -198,6 +198,183 @@
       #expect(selection == nil)
     }
 
+    // MARK: - Selection of several rows
+
+    @Test("a table view's selected rows stay in step with a bound set")
+    func selectedRowsStayInStepWithASet() async {
+      let categories = ["Colors", "Shapes", "Weather"]
+      let tableView = makeTableView(dataSource: RowCount(categories.count))
+      tableView.allowsMultipleSelection = true
+      @UIBinding var selectedCategories: Set<String> = ["Colors", "Weather"]
+      tableView.bind(
+        selection: $selectedCategories,
+        row: { category in categories.firstIndex(of: category) },
+        itemIdentifier: { row in categories[row] }
+      )
+      #expect(tableView.selectedRowIndexes == [0, 2])
+
+      selectedCategories = ["Shapes", "Weather"]
+      await Task.yield()
+      #expect(tableView.selectedRowIndexes == [1, 2])
+
+      // NB: What the table does when the user Command-clicks another row.
+      tableView.selectRowIndexes([0], byExtendingSelection: true)
+      #expect(selectedCategories == ["Colors", "Shapes", "Weather"])
+
+      tableView.deselectRow(1)
+      #expect(selectedCategories == ["Colors", "Weather"])
+
+      tableView.deselectAll(nil)
+      #expect(selectedCategories.isEmpty)
+    }
+
+    /// Writing the selected rows back would drop the identifier that has no row.
+    @Test("selecting the rows of a bound set writes nothing back")
+    func selectingTheRowsOfASetWritesNothingBack() async {
+      let categories = ["Colors", "Shapes"]
+      let tableView = makeTableView(dataSource: RowCount(categories.count))
+      tableView.allowsMultipleSelection = true
+      @UIBinding var selectedCategories: Set<String> = ["Colors", "Hidden"]
+      tableView.bind(
+        selection: $selectedCategories,
+        row: { category in categories.firstIndex(of: category) },
+        itemIdentifier: { row in categories[row] }
+      )
+      #expect(tableView.selectedRowIndexes == [0])
+      #expect(selectedCategories == ["Colors", "Hidden"])
+
+      selectedCategories = ["Shapes", "Hidden"]
+      await Task.yield()
+
+      #expect(tableView.selectedRowIndexes == [1])
+      #expect(selectedCategories == ["Shapes", "Hidden"])
+    }
+
+    @Test("deleting a selected row takes its identifier out of the bound set")
+    func deletingASelectedRowTakesItOutOfTheSet() async throws {
+      let (tableView, dataSource) = makeDiffableTableView(items: ["Colors", "Shapes", "Weather"])
+      @UIBinding var selectedCategories: Set<String> = ["Colors", "Weather"]
+      tableView.bind(selection: $selectedCategories, dataSource: dataSource)
+      #expect(tableView.selectedRowIndexes == [0, 2])
+
+      apply(["Shapes", "Weather"], to: dataSource)
+      try await Task.sleep(for: .milliseconds(100))
+
+      #expect(selectedCategories == ["Weather"])
+      #expect(tableView.selectedRowIndexes == [1])
+    }
+
+    @Test("collapsing a parent takes the selected items inside it out of the bound set")
+    func collapsingAParentTakesItsItemsOutOfTheSet() async throws {
+      let tree = Tree.fruitsAndVegetables
+      let outlineView = makeOutlineView(dataSource: tree)
+      outlineView.allowsMultipleSelection = true
+      outlineView.expandItem(tree.node(named: "Fruits"))
+      @UIBinding var selection: Set<String> = ["Apple", "Vegetables"]
+      bindSelection($selection, of: outlineView, in: tree)
+      #expect(outlineView.selectedRowIndexes == [1, 3])
+
+      outlineView.collapseItem(tree.node(named: "Fruits"))
+      try await Task.sleep(for: .milliseconds(100))
+
+      #expect(selection == ["Vegetables"])
+      #expect(outlineView.selectedRowIndexes == [1])
+    }
+
+    @Test("identifiers without a row stay in the bound set, and are selected as their rows appear")
+    func identifiersOfASetAreSelectedAsTheirRowsAppear() async throws {
+      let (tableView, dataSource) = makeDiffableTableView(items: ["Colors"])
+      @UIBinding var selectedCategories: Set<String> = ["Colors", "Shapes", "Weather"]
+      tableView.bind(selection: $selectedCategories, dataSource: dataSource)
+      #expect(tableView.selectedRowIndexes == [0])
+
+      // NB: The new first row moves the row that is selected already.
+      apply(["Airports", "Colors", "Shapes"], to: dataSource)
+      try await Task.sleep(for: .milliseconds(100))
+      #expect(tableView.selectedRowIndexes == [1, 2])
+      #expect(selectedCategories == ["Colors", "Shapes", "Weather"])
+
+      apply(["Airports", "Colors", "Shapes", "Weather"], to: dataSource)
+      try await Task.sleep(for: .milliseconds(100))
+      #expect(tableView.selectedRowIndexes == [1, 2, 3])
+      #expect(selectedCategories == ["Colors", "Shapes", "Weather"])
+    }
+
+    @Test("deleting a selected row leaves the identifiers that wait for a row in the bound set")
+    func deletingASelectedRowKeepsWaitingIdentifiers() async throws {
+      let (tableView, dataSource) = makeDiffableTableView(items: ["Colors", "Shapes"])
+      @UIBinding var selectedCategories: Set<String> = ["Colors", "Shapes", "Weather"]
+      tableView.bind(selection: $selectedCategories, dataSource: dataSource)
+
+      apply(["Colors"], to: dataSource)
+      try await Task.sleep(for: .milliseconds(100))
+      #expect(selectedCategories == ["Colors", "Weather"])
+
+      apply(["Colors", "Weather"], to: dataSource)
+      try await Task.sleep(for: .milliseconds(100))
+      #expect(tableView.selectedRowIndexes == [0, 1])
+    }
+
+    @Test("the user's selection replaces a bound set that still waits for a row")
+    func theUsersSelectionReplacesAWaitingSet() async throws {
+      let (tableView, dataSource) = makeDiffableTableView(items: ["Colors", "Shapes"])
+      @UIBinding var selectedCategories: Set<String> = ["Colors", "Weather"]
+      tableView.bind(selection: $selectedCategories, dataSource: dataSource)
+
+      tableView.selectRowIndexes([1], byExtendingSelection: false)
+      #expect(selectedCategories == ["Shapes"])
+
+      apply(["Colors", "Shapes", "Weather"], to: dataSource)
+      try await Task.sleep(for: .milliseconds(100))
+
+      #expect(tableView.selectedRowIndexes == [1])
+      #expect(selectedCategories == ["Shapes"])
+    }
+
+    @Test("a set bound to other items meanwhile does not select the ones it waited for")
+    func aChangedSetDoesNotSelectWhatItWaitedFor() async throws {
+      let (tableView, dataSource) = makeDiffableTableView(items: ["Colors", "Shapes"])
+      @UIBinding var selectedCategories: Set<String> = ["Colors", "Weather"]
+      tableView.bind(selection: $selectedCategories, dataSource: dataSource)
+
+      selectedCategories = ["Shapes"]
+      apply(["Colors", "Shapes", "Weather"], to: dataSource)
+      try await Task.sleep(for: .milliseconds(100))
+
+      #expect(tableView.selectedRowIndexes == [1])
+      #expect(selectedCategories == ["Shapes"])
+    }
+
+    @Test("cancelling the token of a bound set stops waiting for rows")
+    func cancellingTheTokenOfASetStopsWaiting() async throws {
+      let (tableView, dataSource) = makeDiffableTableView(items: ["Colors"])
+      @UIBinding var selectedCategories: Set<String> = ["Colors", "Weather"]
+      let token = tableView.bind(selection: $selectedCategories, dataSource: dataSource)
+
+      token.cancel()
+      apply(["Colors", "Weather"], to: dataSource)
+      try await Task.sleep(for: .milliseconds(100))
+
+      #expect(tableView.selectedRowIndexes == [0])
+    }
+
+    @Test("a table whose bound set still waits for a row goes away once nothing else holds it")
+    func tableWaitingForTheRowsOfASetGoesAway() async throws {
+      var tableView: NSTableView? = makeTableView(dataSource: RowCount(1))
+      @UIBinding var selectedCategories: Set<String> = ["Colors", "Weather"]
+      tableView?.bind(
+        selection: $selectedCategories,
+        row: { category in category == "Colors" ? 0 : nil },
+        itemIdentifier: { _ in "Colors" }
+      )
+      weak let releasedTableView = tableView
+
+      tableView = nil
+      try await Task.sleep(for: .milliseconds(50))
+
+      #expect(releasedTableView == nil)
+    }
+
     // MARK: - Expansion
 
     @Test("an outline view's expanded items stay in step with their binding")
@@ -258,6 +435,42 @@
           (outlineView?.item(atRow: row) as? Node)?.name
         }
       )
+    }
+
+    private func bindSelection(
+      _ selection: UIBinding<Set<String>>, of outlineView: NSOutlineView, in tree: Tree
+    ) {
+      outlineView.bind(
+        selection: selection,
+        row: { [weak outlineView] name in outlineView?.row(forItem: tree.node(named: name)) },
+        itemIdentifier: { [weak outlineView] row in
+          (outlineView?.item(atRow: row) as? Node)?.name
+        }
+      )
+    }
+
+    /// A table that allows several selected rows, with a diffable data source that has `items`.
+    private func makeDiffableTableView(
+      items: [String]
+    ) -> (NSTableView, NSTableViewDiffableDataSource<Int, String>) {
+      let tableView = NSTableView()
+      tableView.allowsMultipleSelection = true
+      tableView.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Column")))
+      let dataSource = NSTableViewDiffableDataSource<Int, String>(tableView: tableView) {
+        _, _, _, _ in NSView()
+      }
+      retain(dataSource, by: tableView)
+      apply(items, to: dataSource)
+      return (tableView, dataSource)
+    }
+
+    private func apply(
+      _ items: [String], to dataSource: NSTableViewDiffableDataSource<Int, String>
+    ) {
+      var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
+      snapshot.appendSections([0])
+      snapshot.appendItems(items)
+      dataSource.apply(snapshot, animatingDifferences: false)
     }
 
     private func makeTableView(dataSource: some NSTableViewDataSource) -> NSTableView {
