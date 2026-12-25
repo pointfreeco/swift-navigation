@@ -85,6 +85,39 @@
       }
     }
 
+    /// A table sends its double action to the same target as its action, so a proxy that takes the
+    /// target over has to pass the double action on as well.
+    @MainActor
+    func testTableViewDoubleActionKeepsFiringAlongsideClosureActions() {
+      let recipient = ActionRecipient()
+      let tableView = NSTableView()
+      tableView.target = recipient
+      tableView.doubleAction = #selector(ActionRecipient.recordAction(_:))
+
+      tableView.addAction { _ in }
+
+      // NB: What the table does for the second click of a double click.
+      tableView.sendAction(tableView.doubleAction, to: tableView.target)
+
+      XCTAssertEqual(recipient.callCount, 1)
+    }
+
+    @MainActor
+    func testPathControlDoubleActionKeepsFiringAlongsideURLBinding() {
+      let recipient = ActionRecipient()
+      @UIBinding var url: URL? = URL(fileURLWithPath: "/Applications")
+      let pathControl = NSPathControl()
+      pathControl.target = recipient
+      pathControl.doubleAction = #selector(ActionRecipient.recordAction(_:))
+
+      pathControl.bind(url: $url)
+
+      // NB: What the path control does for the second click of a double click.
+      pathControl.sendAction(pathControl.doubleAction, to: pathControl.target)
+
+      XCTAssertEqual(recipient.callCount, 1)
+    }
+
     /// A text field reports every keystroke through the notification on every OS version; the
     /// control events only cover the action it sends on Return.
     @MainActor

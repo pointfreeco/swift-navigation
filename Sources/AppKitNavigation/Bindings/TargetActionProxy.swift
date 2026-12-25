@@ -2,6 +2,18 @@
 
 public import AppKit
 
+/// A control that sends a second action, `doubleAction`, to its target for double clicks.
+///
+/// AppKit declares the property on each of these classes separately.
+@MainActor
+protocol DoubleActionSending: NSControl {
+  var doubleAction: Selector? { get set }
+}
+
+extension NSTableView: DoubleActionSending {}
+extension NSPathControl: DoubleActionSending {}
+extension NSBrowser: DoubleActionSending {}
+
 @MainActor
 class TargetActionProxy: NSObject {
   typealias ActionClosure = (Any?) -> Void
@@ -22,17 +34,27 @@ class TargetActionProxy: NSObject {
 
   private var actions: [Action] = []
 
-  private var originTarget: AnyObject?
+  private var doubleActions: [Action] = []
+
+  // NB: Held weakly, as AppKit holds a control's target. The target is usually the view controller
+  //     that owns the control, and the control owns this proxy, so a strong reference would keep
+  //     all three alive.
+  private weak var originTarget: AnyObject?
 
   private var originAction: Selector?
 
-  /// Whether this proxy registered itself as an *additional* target rather than taking over the
-  /// control's single `target` / `action` pair.
+  private var originDoubleAction: Selector?
+
+  /// Whether this proxy registered itself as an *additional* target to run its closures, rather
+  /// than taking over the control's single `target` / `action` pair.
   ///
   /// AppKit has stored several target-action pairs per control since macOS 11, but the event that
   /// stands for "the control's action fired" — `primaryActionTriggered` — is only delivered from
   /// macOS 27 on. Below that, only tracking events are sent, which is not the same thing (a
   /// keyboard-driven button never tracks), so the proxy still has to take the pair over.
+  ///
+  /// No control event stands for a double click on any release, so adding a double action takes
+  /// the pair over even when this is `true`. The pair then only passes the original action on.
   private let registersAsAdditionalTarget: Bool
 
   init(owner: any TargetActionProtocol) {
@@ -56,10 +78,13 @@ class TargetActionProxy: NSObject {
       //     OS version, so text fields need nothing more.
       control.addTarget(self, action: #selector(invokeAction(_:)), for: [.primaryActionTriggered])
     } else {
-      self.originTarget = owner.target
-      self.originAction = owner.action
-      owner.target = self
-      owner.action = #selector(invokeAction(_:))
+      takeOverTargetAction(of: owner)
+      // NB: The double action goes to the same target, which is this proxy from now on. A control
+      //     without one is left without: it sends its action for the second click too, and would
+      //     stop doing so if it had a double action.
+      if let control = owner as? any DoubleActionSending, control.doubleAction != nil {
+        takeOverDoubleAction(of: control)
+      }
     }
 
     if let textField = owner as? NSTextField {
@@ -86,25 +111,69 @@ class TargetActionProxy: NSObject {
     fontManager.action = #selector(invokeAction(_:))
   }
 
+  /// Makes this proxy the owner's target, and remembers the pair the owner had so that it can be
+  /// passed on. Does nothing for the parts of the pair that are the proxy's already.
+  private func takeOverTargetAction(of owner: any TargetActionProtocol) {
+    let currentTarget = owner.target
+    let currentAction = owner.action
+    if currentTarget !== self {
+      originTarget = currentTarget
+      owner.target = self
+    }
+    if registersAsAdditionalTarget {
+      // NB: The closures run for 'primaryActionTriggered' already, so the pair must not run them
+      //     again, and an owner that had no action needs none.
+      guard let currentAction, currentAction != #selector(forwardAction(_:)) else { return }
+      originAction = currentAction
+      owner.action = #selector(forwardAction(_:))
+    } else if currentAction != #selector(invokeAction(_:)) {
+      originAction = currentAction
+      owner.action = #selector(invokeAction(_:))
+    }
+  }
+
+  private func takeOverDoubleAction(of control: some DoubleActionSending) {
+    guard control.doubleAction != #selector(invokeDoubleAction(_:)) else { return }
+    originDoubleAction = control.doubleAction
+    control.doubleAction = #selector(invokeDoubleAction(_:))
+  }
+
   @objc func controlTextDidChange(_ obj: Notification) {
     bindingActions.forEach { $0.invoke(obj.object) }
     actions.forEach { $0.invoke(obj.object) }
   }
 
   @objc func invokeAction(_ sender: Any?) {
-    // NB: When registered as an additional target the original pair is still installed on the
-    //     control, so AppKit delivers to it directly and forwarding here would double up.
-    //
-    //     A 'nil' original target is forwarded as 'nil': it means "up the responder chain", which
+    // NB: When registered as an additional target, the control's own pair still delivers the
+    //     original action, either directly or through 'forwardAction(_:)', so forwarding here
+    //     would double up.
+    if !registersAsAdditionalTarget {
+      forward(originAction, from: sender)
+    }
+    bindingActions.forEach { $0.invoke(sender) }
+    actions.forEach { $0.invoke(sender) }
+  }
+
+  /// Stands in for the original action of a control whose closures run through an additional
+  /// target, once a double action has taken the control's pair over.
+  @objc func forwardAction(_ sender: Any?) {
+    forward(originAction, from: sender)
+  }
+
+  @objc func invokeDoubleAction(_ sender: Any?) {
+    forward(originDoubleAction, from: sender)
+    doubleActions.forEach { $0.invoke(sender) }
+  }
+
+  /// Sends one of the original actions to the original target.
+  private func forward(_ originalAction: Selector?, from sender: Any?) {
+    guard let originalAction else { return }
+    // NB: A 'nil' original target is forwarded as 'nil': it means "up the responder chain", which
     //     is where 'sendAction(_:to:from:)' routes it. Menu items, controls wired to the first
     //     responder, and the font manager rely on that: unless an app changes it, the font
     //     manager's target is 'nil', and its 'changeFont:' travels up the chain to whichever text
     //     view is first responder.
-    if !registersAsAdditionalTarget, let originAction {
-      NSApplication.shared.sendAction(originAction, to: originTarget, from: sender)
-    }
-    bindingActions.forEach { $0.invoke(sender) }
-    actions.forEach { $0.invoke(sender) }
+    NSApplication.shared.sendAction(originalAction, to: originTarget, from: sender)
   }
 
   @discardableResult
@@ -120,6 +189,40 @@ class TargetActionProxy: NSObject {
 
   func removeAllActions() {
     actions.removeAll()
+  }
+
+  /// Adds a closure that runs when `control`, the owner of this proxy, sends its double action.
+  @discardableResult
+  func addDoubleAction(
+    on control: some DoubleActionSending, _ actionClosure: @escaping ActionClosure
+  ) -> ActionIdentifier {
+    takeOverTargetAction(of: control)
+    takeOverDoubleAction(of: control)
+    let doubleAction = Action(closure: actionClosure)
+    doubleActions.append(doubleAction)
+    return doubleAction.id
+  }
+
+  func removeDoubleAction(for id: ActionIdentifier, on control: some DoubleActionSending) {
+    doubleActions.removeAll { $0.id == id }
+    removeUnusedDoubleAction(of: control)
+  }
+
+  func removeAllDoubleActions(on control: some DoubleActionSending) {
+    doubleActions.removeAll()
+    removeUnusedDoubleAction(of: control)
+  }
+
+  /// Leaves the control without a double action again when it had none and no closure needs one.
+  private func removeUnusedDoubleAction(of control: some DoubleActionSending) {
+    // NB: A control with a double action does not send its action for the second click, so one
+    //     that does nothing would swallow that click.
+    guard
+      doubleActions.isEmpty,
+      originDoubleAction == nil,
+      control.doubleAction == #selector(invokeDoubleAction(_:))
+    else { return }
+    control.doubleAction = nil
   }
 
   @discardableResult
