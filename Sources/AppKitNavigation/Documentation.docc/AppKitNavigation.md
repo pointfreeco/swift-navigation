@@ -5,10 +5,11 @@ Tools for making AppKit navigation simpler, more ergonomic and more precise.
 ## Overview
 
 AppKitNavigation drives AppKit from observable models. Controls bind to a model's state in both
-directions: they show its value and write the user's changes back. Sheets, modal windows and
-popovers follow optional state: they are presented when it gains a value, dismissed when it becomes
-`nil`, and write `nil` back when the user dismisses them. Their `onDismiss` closures run once for
-each presentation, after it has left the screen, however it ended.
+directions: they show its value and write the user's changes back, and so does the focus of any
+view. Sheets, modal windows and popovers follow optional state: they are presented when it gains a
+value, dismissed when it becomes `nil`, and write `nil` back when the user dismisses them. Their
+`onDismiss` closures run once for each presentation, after it has left the screen, however it
+ended.
 
 ### Observing from a view or view controller
 
@@ -59,6 +60,7 @@ to something that can outlive the object, capture the object `weak` instead.
 
 - ``TargetActionProtocol``
 - ``AppKit/NSControl``
+- ``AppKit/NSView``
 - ``AppKit/NSTextField``
 - ``AppKitTextSelection``
 - ``AppKit/NSButton``
@@ -76,6 +78,7 @@ to something that can outlive the object, capture the object `weak` instead.
 - ``AppKit/NSOutlineView``
 - ``AppKit/NSCollectionView``
 - ``AppKit/NSMenuItem``
+- ``AppKit/NSGestureRecognizer``
 - ``AppKit/NSSplitViewItem``
 - ``AppKit/NSTabViewController``
 - ``AppKit/NSColorPanel``
