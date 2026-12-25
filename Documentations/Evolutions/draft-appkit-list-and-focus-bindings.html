@@ -331,6 +331,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li>不带动画的快照会悄悄清空选区，绑定察觉后按集合重新选上。单选绑定同样重新选上，但条目已经不在时模型保留原值，与它现在的行为相同。</li>
     <li>用户按住鼠标点击或拖选期间，绑定不改动选区。</li>
     <li>表格要由 App 打开 <code>allowsMultipleSelection</code>。</li>
+    <li>不允许空选区的表格是例外：选区被清空时 AppKit 当场改选第一行，绑定会跟着变成第一项。单选绑定一直如此，文档注释里写明。</li>
   </ul>
   <h3>菜单项的单选勾号</h3>
   <p><code>NSMenuItem.bind(isOn:equals:)</code> 与对应的构造器。绑定的值等于这一项的值时打勾，选中它就把值写进模型；再选一次已经打勾的项，值不变。做在单个菜单项上，一个菜单里能放几组。</p>
@@ -625,7 +626,7 @@ progressIndicator.bind(value: { [<span class="token-keyword">unowned self</span>
         <li>模型变化：找到每个标识的行，一次选上，期间挡住回声。原来选中、现在查不到行的，多选时从集合移走；从没有过行的，继续等。</li>
         <li>选中变化的通知：写回当前选中各行的标识。只是因为有行没了时，还在等行的标识继续留着；模型已经换了新值的，不写回。</li>
         <li>每轮 run loop 空闲前检查一次：选区从有变空、又没有通知，就是被悄悄清空了，重新选上；还有标识没有行时，看有没有哪个出现了行。</li>
-        <li>用户正按着鼠标、表格已经改了选区还没通知时，先不动选区，等用户松手后再对一次。</li>
+        <li>鼠标正按在这张表格上、或表格的手势正在进行时，先不动选区，等用户松手后再对一次。鼠标按在别处的（比如拖滑块带动选中）不受影响。</li>
       </ul>
     </div>
   </details>
@@ -794,6 +795,7 @@ progressIndicator.bind(value: { [<span class="token-keyword">unowned self</span>
           <tr><td>任意视图的焦点能不能观察</td><td>能：观察 <code>\.window?.firstResponder</code>，移入、移出、进窗口、出窗口都会通知</td></tr>
           <tr><td>没设过 <code>doubleAction</code> 时读它得到什么</td><td>表格、大纲、浏览器返回 <code>action</code>，路径控件返回 <code>nil</code></td></tr>
           <tr><td>表格更新快照后选区怎样变</td><td>不带动画时整个清空，不发通知、不触发 KVO；带动画时选区跟着条目走</td></tr>
+          <tr><td>不允许空选区的表格，应用不带动画的快照后怎样</td><td>AppKit 清空选区后当场改选第一行，并照常发通知</td></tr>
           <tr><td>按住鼠标期间表格与 run loop 是什么状态</td><td>选区已经在变、通知要到松开才发；从按下到松开，run loop 都处在事件跟踪模式</td></tr>
           <tr><td>diffable 数据源会不会反过来持有表格</td><td><code>NSTableViewDiffableDataSource</code> 不会，直接传它的查找方法不会循环引用</td></tr>
         </tbody>
