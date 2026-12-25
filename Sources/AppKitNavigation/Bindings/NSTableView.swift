@@ -24,9 +24,11 @@ extension NSTableView {
     ///
     /// The selection is matched again whenever the binding changes, and whenever observable state
     /// that `row` reads changes: look rows up in an observable model to have the selection follow
-    /// a reload. A diffable data source's snapshots keep the selection on the same items already.
-    /// An identifier that has no row yet stays in the binding, and its row is selected once it has
-    /// one — when a snapshot brings the item, say, or an outline expands the item's parent.
+    /// a reload. It is also matched again when a reload drops the selection, as a diffable data
+    /// source does each time it applies a snapshot without animating. An identifier that has no row
+    /// yet stays in the binding, and its row is selected once it has one — when a snapshot brings
+    /// the item, say, or an outline expands the item's parent. An item that a reload removes stays
+    /// in the binding the same way.
     ///
     /// This binds a single selection; outline views bind theirs the same way. To bind all the
     /// selected rows of a table that allows several, bind a set with
@@ -52,6 +54,7 @@ extension NSTableView {
             rowsToWriteBack: { tableView in
                 tableView.selectedRow >= 0 ? IndexSet(integer: tableView.selectedRow) : IndexSet()
             },
+            keepsItemsThatAReloadRemoves: true,
             row: row,
             itemIdentifier: itemIdentifier
         )
@@ -72,17 +75,17 @@ extension NSTableView {
     /// That goes for the user's changes, and for selected rows that go away — deleted, filtered
     /// out, or inside an outline item that collapses — whose identifiers leave the set, so that a
     /// command that acts on the bound items does not act on ones the user cannot see. This
-    /// deliberately differs from a collection view's binding, which keeps such identifiers: a
-    /// collection view does not report that selected items went away, while a table does when its
-    /// rows are deleted, by a diffable data source's snapshot for one. A plain `reloadData()` tells
-    /// a table nothing about which items went away.
+    /// deliberately differs from a collection view's binding, and from the binding of a table's
+    /// single selection, which keep the identifiers of items a reload removes.
     ///
     /// Identifiers the binding is given before they have a row stay in the set, and their rows are
     /// selected as they appear. If the user changes the selection before that, the user's
     /// selection replaces the whole set, and the identifiers still without a row are dropped.
     ///
-    /// The selection is matched again whenever the binding changes, and whenever observable state
-    /// that `row` reads changes. Outline views bind their selection the same way.
+    /// The selection is matched again whenever the binding changes, whenever observable state that
+    /// `row` reads changes, and when a reload drops the selection, as a diffable data source does
+    /// each time it applies a snapshot without animating. Outline views bind their selection the
+    /// same way.
     ///
     /// - Parameters:
     ///   - selection: The binding to read from for the selected items, and write to when the
@@ -100,6 +103,7 @@ extension NSTableView {
             read: { selection.wrappedValue },
             write: { identifiers in selection.wrappedValue = identifiers },
             rowsToWriteBack: { tableView in tableView.selectedRowIndexes },
+            keepsItemsThatAReloadRemoves: false,
             row: row,
             itemIdentifier: itemIdentifier
         )
@@ -176,135 +180,167 @@ extension NSTableView {
     private func bindSelectedRows<ItemIdentifier: Hashable>(
         read: @escaping () -> Set<ItemIdentifier>,
         write: @escaping (Set<ItemIdentifier>) -> Void,
-        rowsToWriteBack: @escaping @MainActor (NSTableView) -> IndexSet,
+        rowsToWriteBack: @escaping (NSTableView) -> IndexSet,
+        keepsItemsThatAReloadRemoves: Bool,
         row: @escaping (ItemIdentifier) -> Int?,
         itemIdentifier: @escaping (Int) -> ItemIdentifier?
     ) -> ObserveToken {
         unbindSelection()
-        let isSelecting = LockIsolated(false)
-        let rowWait = RowWait()
-        let token = observe { [weak self] in
-            rowWait.cancel()
-            self?.selectBoundRows(
-                read: read, row: row, isSelecting: isSelecting, rowWait: rowWait
-            )
+        let synchronizer = RowSelectionSynchronizer(
+            tableView: self,
+            read: read,
+            write: write,
+            rowsToWriteBack: rowsToWriteBack,
+            keepsItemsThatAReloadRemoves: keepsItemsThatAReloadRemoves,
+            row: row,
+            itemIdentifier: itemIdentifier
+        )
+        let token = observe {
+            synchronizer.selectBoundRows()
         }
         // NB: An outline view posts its own notification instead of the table's.
         let notificationName =
             self is NSOutlineView
             ? NSOutlineView.selectionDidChangeNotification
             : NSTableView.selectionDidChangeNotification
-        let observer = NotificationObserver(name: notificationName, object: self) {
-            [weak self] _ in
-            guard let self, isSelecting.withLock({ !$0 }) else { return }
-            var identifiers = Set(rowsToWriteBack(self).compactMap(itemIdentifier))
-            let boundIdentifiers = read()
-            // NB: Selected rows that go away also change the selection. That is not the user
-            //     choosing another one, so what still waits for a row goes on waiting. A single
-            //     selection never gets here: it is either selected or waiting, not both.
-            let waitingIdentifiers = boundIdentifiers.filter { rowWait.isWaiting(for: $0) }
-            let settledIdentifiers = boundIdentifiers.subtracting(waitingIdentifiers)
-            if !waitingIdentifiers.isEmpty, !settledIdentifiers.isEmpty {
-                let remainingIdentifiers = settledIdentifiers.filter { (row($0) ?? -1) >= 0 }
-                if identifiers == remainingIdentifiers {
-                    identifiers.formUnion(waitingIdentifiers)
-                }
-            }
-            guard boundIdentifiers != identifiers else { return }
-            // NB: Writing runs the observation above again, which stops waiting for identifiers
-            //     that are no longer bound. Until then the wait sees that the bound value is not
-            //     the one it was started for, and leaves the selection alone.
-            write(identifiers)
+        let observer = NotificationObserver(name: notificationName, object: self) { _ in
+            synchronizer.selectionDidChange()
+        }
+        let stopChecking = RunLoopWait.onEachTurn {
+            synchronizer.runLoopDidTurn()
         }
         let observationToken = ObserveToken {
             token.cancel()
             MainActor.runOnMainThread {
                 observer.invalidate()
-                rowWait.cancel()
+                stopChecking()
             }
         }
         observationTokens[\NSTableView.selectedRowIndexes] = observationToken
         return observationToken
     }
-
-    /// Selects the rows of the bound items, and does so again once one that has no row gets one.
-    private func selectBoundRows<ItemIdentifier: Hashable>(
-        read: @escaping () -> Set<ItemIdentifier>,
-        row: @escaping (ItemIdentifier) -> Int?,
-        isSelecting: LockIsolated<Bool>,
-        rowWait: RowWait
-    ) {
-        let identifiers = read()
-        var rowsToSelect = IndexSet()
-        var identifiersWithoutARow: Set<ItemIdentifier> = []
-        for identifier in identifiers {
-            if let row = row(identifier), row >= 0 {
-                rowsToSelect.insert(row)
-            } else {
-                identifiersWithoutARow.insert(identifier)
-            }
-        }
-        if selectedRowIndexes != rowsToSelect {
-            isSelecting.withLock { $0 = true }
-            defer { isSelecting.withLock { $0 = false } }
-            selectRowIndexes(rowsToSelect, byExtendingSelection: false)
-        }
-        guard !identifiersWithoutARow.isEmpty else { return }
-        // NB: Nothing tells the binding when an item gets a row: a data source that is not
-        //     observable applies a snapshot, or an outline expands the item's parent. So it looks
-        //     again each turn of the run loop, for as long as an item has none.
-        rowWait.wait(
-            for: identifiersWithoutARow,
-            until: { [weak self, identifiersWithoutARow] in
-                self == nil || identifiersWithoutARow.contains { (row($0) ?? -1) >= 0 }
-            },
-            then: { [weak self] in
-                // NB: A bound value that changed since is about to be selected by the observation.
-                guard let self, read() == identifiers else { return }
-                selectBoundRows(read: read, row: row, isSelecting: isSelecting, rowWait: rowWait)
-            }
-        )
-    }
 }
 
-/// The wait for bound items to get a row, while there are any without one.
+/// Keeps the rows a table has selected and the identifiers a binding holds in step.
 @MainActor
-private final class RowWait {
-    private var identifiers: Set<AnyHashable> = []
-    private var cancellations: [@MainActor () -> Void] = []
+private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
+    // NB: Held weakly: the table holds the binding's token, which holds this.
+    private weak var tableView: NSTableView?
+    private let read: () -> Set<ItemIdentifier>
+    private let write: (Set<ItemIdentifier>) -> Void
+    private let rowsToWriteBack: (NSTableView) -> IndexSet
+    private let keepsItemsThatAReloadRemoves: Bool
+    private let row: (ItemIdentifier) -> Int?
+    private let itemIdentifier: (Int) -> ItemIdentifier?
 
-    func isWaiting(for identifier: some Hashable) -> Bool {
-        identifiers.contains(AnyHashable(identifier))
-    }
+    /// The bound items that had their rows selected when the table and the binding last agreed.
+    private var selectedIdentifiers: Set<ItemIdentifier> = []
+    /// The rows the table had selected then.
+    private var knownRowIndexes = IndexSet()
+    /// Whether some of the bound items had no row then.
+    private var isMissingRows = false
+    private var isSelecting = false
 
-    /// Calls `body` once `condition` holds. The wait is over by then, so `body` may start another
-    /// for the items that are still without a row.
-    func wait(
-        for identifiers: Set<some Hashable>,
-        until condition: @escaping @MainActor () -> Bool,
-        then body: @escaping @MainActor () -> Void
+    init(
+        tableView: NSTableView,
+        read: @escaping () -> Set<ItemIdentifier>,
+        write: @escaping (Set<ItemIdentifier>) -> Void,
+        rowsToWriteBack: @escaping (NSTableView) -> IndexSet,
+        keepsItemsThatAReloadRemoves: Bool,
+        row: @escaping (ItemIdentifier) -> Int?,
+        itemIdentifier: @escaping (Int) -> ItemIdentifier?
     ) {
-        self.identifiers = Set(identifiers.map { AnyHashable($0) })
-        // NB: Added to the cancellations rather than replacing them: when the condition holds
-        //     right away, `body` has run by the time `until` returns, and may have started the
-        //     next wait already.
-        cancellations.append(
-            RunLoopWait.until(
-                condition,
-                then: { [weak self] in
-                    self?.cancel()
-                    body()
-                }
-            )
-        )
+        self.tableView = tableView
+        self.read = read
+        self.write = write
+        self.rowsToWriteBack = rowsToWriteBack
+        self.keepsItemsThatAReloadRemoves = keepsItemsThatAReloadRemoves
+        self.row = row
+        self.itemIdentifier = itemIdentifier
     }
 
-    func cancel() {
-        for cancellation in cancellations {
-            cancellation()
+    /// Selects the rows of the bound items that have one.
+    func selectBoundRows() {
+        guard let tableView else { return }
+        var rowsToSelect = IndexSet()
+        selectedIdentifiers = []
+        isMissingRows = false
+        for identifier in read() {
+            if let row = currentRow(of: identifier) {
+                rowsToSelect.insert(row)
+                selectedIdentifiers.insert(identifier)
+            } else {
+                isMissingRows = true
+            }
         }
-        cancellations = []
-        identifiers = []
+        if tableView.selectedRowIndexes != rowsToSelect {
+            isSelecting = true
+            defer { isSelecting = false }
+            tableView.selectRowIndexes(rowsToSelect, byExtendingSelection: false)
+        }
+        // NB: Read back rather than taken for granted: a table that allows a single selection
+        //     selects only one of several rows.
+        knownRowIndexes = tableView.selectedRowIndexes
+    }
+
+    /// Writes a change of the selection back that the table reported: the user's, the app's, or
+    /// that of selected rows that went away.
+    func selectionDidChange() {
+        guard let tableView, !isSelecting else { return }
+        let boundIdentifiers = read()
+        var identifiers = Set(rowsToWriteBack(tableView).compactMap(itemIdentifier))
+        // NB: Selected rows that go away are not the user choosing others, so the bound items that
+        //     still have no row stay bound. A single selection never gets here: its one item either
+        //     had its row selected or had none.
+        let identifiersWithoutARow = boundIdentifiers.filter { identifier in
+            !selectedIdentifiers.contains(identifier) && currentRow(of: identifier) == nil
+        }
+        if !identifiersWithoutARow.isEmpty, !selectedIdentifiers.isEmpty,
+            identifiers == selectedIdentifiers.filter({ currentRow(of: $0) != nil })
+        {
+            identifiers.formUnion(identifiersWithoutARow)
+        } else {
+            isMissingRows = false
+        }
+        selectedIdentifiers = identifiers.subtracting(identifiersWithoutARow)
+        knownRowIndexes = tableView.selectedRowIndexes
+        guard boundIdentifiers != identifiers else { return }
+        write(identifiers)
+    }
+
+    /// Makes up for what nothing reports. A diffable data source that applies a snapshot without
+    /// animating reloads the table, which then has no selection any more, and neither notifies
+    /// anyone nor shows through key-value observation. The same goes for an item that gets a row —
+    /// from a snapshot, say, or as an outline expands its parent.
+    func runLoopDidTurn() {
+        guard let tableView else { return }
+        if tableView.selectedRowIndexes != knownRowIndexes {
+            if !keepsItemsThatAReloadRemoves {
+                let boundIdentifiers = read()
+                let removedIdentifiers = boundIdentifiers.filter { identifier in
+                    selectedIdentifiers.contains(identifier) && currentRow(of: identifier) == nil
+                }
+                if !removedIdentifiers.isEmpty {
+                    write(boundIdentifiers.subtracting(removedIdentifiers))
+                }
+            }
+            selectBoundRows()
+        } else if isMissingRows {
+            let hasNewRow = read().contains { identifier in
+                !selectedIdentifiers.contains(identifier) && currentRow(of: identifier) != nil
+            }
+            if hasNewRow {
+                selectBoundRows()
+            }
+        }
+    }
+
+    /// The row of an item, or `nil` when the table has none for it — also while a lookup in the
+    /// app's own data is ahead of the table.
+    private func currentRow(of identifier: ItemIdentifier) -> Int? {
+        guard let tableView, let row = row(identifier), row >= 0, row < tableView.numberOfRows
+        else { return nil }
+        return row
     }
 }
 #endif

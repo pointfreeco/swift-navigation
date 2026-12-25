@@ -114,8 +114,23 @@
 
     /// A diffable data source is not observable, so nothing re-runs the binding when a snapshot
     /// brings the bound item's row.
+    /// Applied without animating, a snapshot reloads the table, which drops its selection without
+    /// telling anyone.
+    @Test("a snapshot applied without animating leaves the bound item selected")
+    func snapshotWithoutAnimatingLeavesTheItemSelected() async {
+      let (tableView, dataSource) = makeDiffableTableView(items: ["Colors", "Shapes"])
+      @UIBinding var selectedCategory: String? = "Shapes"
+      tableView.bind(selection: $selectedCategory, dataSource: dataSource)
+
+      apply(["Airports", "Colors", "Shapes"], to: dataSource)
+      await waitUntilMainRunLoopIsIdle()
+
+      #expect(tableView.selectedRow == 2)
+      #expect(selectedCategory == "Shapes")
+    }
+
     @Test("an identifier whose row a later snapshot brings is selected once the row is there")
-    func identifierIsSelectedOnceASnapshotBringsItsRow() async throws {
+    func identifierIsSelectedOnceASnapshotBringsItsRow() async {
       let tableView = NSTableView()
       tableView.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Column")))
       let dataSource = NSTableViewDiffableDataSource<Int, String>(tableView: tableView) {
@@ -131,14 +146,14 @@
 
       snapshot.appendItems(["Colors", "Shapes", "Weather"])
       dataSource.apply(snapshot, animatingDifferences: false)
-      try await Task.sleep(for: .milliseconds(100))
+      await waitUntilMainRunLoopIsIdle()
 
       #expect(tableView.selectedRow == 2)
       #expect(selectedCategory == "Weather")
     }
 
     @Test("a table whose bound item has no row yet goes away once nothing else holds it")
-    func tableWaitingForARowGoesAway() async throws {
+    func tableWaitingForARowGoesAway() async {
       var tableView: NSTableView? = makeTableView(dataSource: RowCount(0))
       @UIBinding var selectedCategory: String? = "Weather"
       tableView?.bind(
@@ -149,13 +164,13 @@
       weak let releasedTableView = tableView
 
       tableView = nil
-      try await Task.sleep(for: .milliseconds(50))
+      await waitUntilMainRunLoopIsIdle()
 
       #expect(releasedTableView == nil)
     }
 
     @Test("an outline selects the bound item once its parent is expanded")
-    func outlineSelectsTheBoundItemOnceItsParentExpands() async throws {
+    func outlineSelectsTheBoundItemOnceItsParentExpands() async {
       let tree = Tree.fruitsAndVegetables
       let outlineView = makeOutlineView(dataSource: tree)
       @UIBinding var selection: String? = "Pear"
@@ -163,7 +178,7 @@
       #expect(outlineView.selectedRow == -1)
 
       outlineView.expandItem(tree.node(named: "Fruits"))
-      try await Task.sleep(for: .milliseconds(100))
+      await waitUntilMainRunLoopIsIdle()
 
       #expect(outlineView.selectedRow == 2)
       #expect(selection == "Pear")
@@ -250,22 +265,25 @@
       #expect(selectedCategories == ["Shapes", "Hidden"])
     }
 
-    @Test("deleting a selected row takes its identifier out of the bound set")
-    func deletingASelectedRowTakesItOutOfTheSet() async throws {
+    /// The table reports the change when the snapshot is animated, and says nothing otherwise.
+    @Test(
+      "deleting a selected row takes its identifier out of the bound set", arguments: [false, true]
+    )
+    func deletingASelectedRowTakesItOutOfTheSet(isAnimated: Bool) async {
       let (tableView, dataSource) = makeDiffableTableView(items: ["Colors", "Shapes", "Weather"])
       @UIBinding var selectedCategories: Set<String> = ["Colors", "Weather"]
       tableView.bind(selection: $selectedCategories, dataSource: dataSource)
       #expect(tableView.selectedRowIndexes == [0, 2])
 
-      apply(["Shapes", "Weather"], to: dataSource)
-      try await Task.sleep(for: .milliseconds(100))
+      apply(["Shapes", "Weather"], to: dataSource, isAnimated: isAnimated)
+      await waitUntilMainRunLoopIsIdle()
 
       #expect(selectedCategories == ["Weather"])
       #expect(tableView.selectedRowIndexes == [1])
     }
 
     @Test("collapsing a parent takes the selected items inside it out of the bound set")
-    func collapsingAParentTakesItsItemsOutOfTheSet() async throws {
+    func collapsingAParentTakesItsItemsOutOfTheSet() async {
       let tree = Tree.fruitsAndVegetables
       let outlineView = makeOutlineView(dataSource: tree)
       outlineView.allowsMultipleSelection = true
@@ -275,14 +293,14 @@
       #expect(outlineView.selectedRowIndexes == [1, 3])
 
       outlineView.collapseItem(tree.node(named: "Fruits"))
-      try await Task.sleep(for: .milliseconds(100))
+      await waitUntilMainRunLoopIsIdle()
 
       #expect(selection == ["Vegetables"])
       #expect(outlineView.selectedRowIndexes == [1])
     }
 
     @Test("identifiers without a row stay in the bound set, and are selected as their rows appear")
-    func identifiersOfASetAreSelectedAsTheirRowsAppear() async throws {
+    func identifiersOfASetAreSelectedAsTheirRowsAppear() async {
       let (tableView, dataSource) = makeDiffableTableView(items: ["Colors"])
       @UIBinding var selectedCategories: Set<String> = ["Colors", "Shapes", "Weather"]
       tableView.bind(selection: $selectedCategories, dataSource: dataSource)
@@ -290,33 +308,36 @@
 
       // NB: The new first row moves the row that is selected already.
       apply(["Airports", "Colors", "Shapes"], to: dataSource)
-      try await Task.sleep(for: .milliseconds(100))
+      await waitUntilMainRunLoopIsIdle()
       #expect(tableView.selectedRowIndexes == [1, 2])
       #expect(selectedCategories == ["Colors", "Shapes", "Weather"])
 
       apply(["Airports", "Colors", "Shapes", "Weather"], to: dataSource)
-      try await Task.sleep(for: .milliseconds(100))
+      await waitUntilMainRunLoopIsIdle()
       #expect(tableView.selectedRowIndexes == [1, 2, 3])
       #expect(selectedCategories == ["Colors", "Shapes", "Weather"])
     }
 
-    @Test("deleting a selected row leaves the identifiers that wait for a row in the bound set")
-    func deletingASelectedRowKeepsWaitingIdentifiers() async throws {
+    @Test(
+      "deleting a selected row leaves the identifiers that wait for a row in the bound set",
+      arguments: [false, true]
+    )
+    func deletingASelectedRowKeepsWaitingIdentifiers(isAnimated: Bool) async {
       let (tableView, dataSource) = makeDiffableTableView(items: ["Colors", "Shapes"])
       @UIBinding var selectedCategories: Set<String> = ["Colors", "Shapes", "Weather"]
       tableView.bind(selection: $selectedCategories, dataSource: dataSource)
 
-      apply(["Colors"], to: dataSource)
-      try await Task.sleep(for: .milliseconds(100))
+      apply(["Colors"], to: dataSource, isAnimated: isAnimated)
+      await waitUntilMainRunLoopIsIdle()
       #expect(selectedCategories == ["Colors", "Weather"])
 
-      apply(["Colors", "Weather"], to: dataSource)
-      try await Task.sleep(for: .milliseconds(100))
+      apply(["Colors", "Weather"], to: dataSource, isAnimated: isAnimated)
+      await waitUntilMainRunLoopIsIdle()
       #expect(tableView.selectedRowIndexes == [0, 1])
     }
 
     @Test("the user's selection replaces a bound set that still waits for a row")
-    func theUsersSelectionReplacesAWaitingSet() async throws {
+    func theUsersSelectionReplacesAWaitingSet() async {
       let (tableView, dataSource) = makeDiffableTableView(items: ["Colors", "Shapes"])
       @UIBinding var selectedCategories: Set<String> = ["Colors", "Weather"]
       tableView.bind(selection: $selectedCategories, dataSource: dataSource)
@@ -325,41 +346,42 @@
       #expect(selectedCategories == ["Shapes"])
 
       apply(["Colors", "Shapes", "Weather"], to: dataSource)
-      try await Task.sleep(for: .milliseconds(100))
+      await waitUntilMainRunLoopIsIdle()
 
       #expect(tableView.selectedRowIndexes == [1])
       #expect(selectedCategories == ["Shapes"])
     }
 
     @Test("a set bound to other items meanwhile does not select the ones it waited for")
-    func aChangedSetDoesNotSelectWhatItWaitedFor() async throws {
+    func aChangedSetDoesNotSelectWhatItWaitedFor() async {
       let (tableView, dataSource) = makeDiffableTableView(items: ["Colors", "Shapes"])
       @UIBinding var selectedCategories: Set<String> = ["Colors", "Weather"]
       tableView.bind(selection: $selectedCategories, dataSource: dataSource)
 
       selectedCategories = ["Shapes"]
       apply(["Colors", "Shapes", "Weather"], to: dataSource)
-      try await Task.sleep(for: .milliseconds(100))
+      await waitUntilMainRunLoopIsIdle()
 
       #expect(tableView.selectedRowIndexes == [1])
       #expect(selectedCategories == ["Shapes"])
     }
 
     @Test("cancelling the token of a bound set stops waiting for rows")
-    func cancellingTheTokenOfASetStopsWaiting() async throws {
+    func cancellingTheTokenOfASetStopsWaiting() async {
       let (tableView, dataSource) = makeDiffableTableView(items: ["Colors"])
       @UIBinding var selectedCategories: Set<String> = ["Colors", "Weather"]
       let token = tableView.bind(selection: $selectedCategories, dataSource: dataSource)
 
       token.cancel()
-      apply(["Colors", "Weather"], to: dataSource)
-      try await Task.sleep(for: .milliseconds(100))
+      // NB: Animated, so that the table keeps the selection it has.
+      apply(["Colors", "Weather"], to: dataSource, isAnimated: true)
+      await waitUntilMainRunLoopIsIdle()
 
       #expect(tableView.selectedRowIndexes == [0])
     }
 
     @Test("a table whose bound set still waits for a row goes away once nothing else holds it")
-    func tableWaitingForTheRowsOfASetGoesAway() async throws {
+    func tableWaitingForTheRowsOfASetGoesAway() async {
       var tableView: NSTableView? = makeTableView(dataSource: RowCount(1))
       @UIBinding var selectedCategories: Set<String> = ["Colors", "Weather"]
       tableView?.bind(
@@ -370,7 +392,7 @@
       weak let releasedTableView = tableView
 
       tableView = nil
-      try await Task.sleep(for: .milliseconds(50))
+      await waitUntilMainRunLoopIsIdle()
 
       #expect(releasedTableView == nil)
     }
@@ -465,12 +487,14 @@
     }
 
     private func apply(
-      _ items: [String], to dataSource: NSTableViewDiffableDataSource<Int, String>
+      _ items: [String],
+      to dataSource: NSTableViewDiffableDataSource<Int, String>,
+      isAnimated: Bool = false
     ) {
       var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
       snapshot.appendSections([0])
       snapshot.appendItems(items)
-      dataSource.apply(snapshot, animatingDifferences: false)
+      dataSource.apply(snapshot, animatingDifferences: isAnimated)
     }
 
     private func makeTableView(dataSource: some NSTableViewDataSource) -> NSTableView {

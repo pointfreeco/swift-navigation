@@ -45,6 +45,27 @@
         CFRunLoopObserverInvalidate(observer)
       }
     }
+
+    /// Calls `body` each time the main run loop is about to wait, and each time a run of it ends,
+    /// and returns a closure that stops it.
+    ///
+    /// Unlike the check of ``until(_:then:)``, this comes *before* Core Animation's commit, so that
+    /// what `body` changes about a view is on screen together with whatever that turn did to it.
+    static func onEachTurn(
+      _ body: @escaping @MainActor () -> Void
+    ) -> @MainActor () -> Void {
+      nonisolated(unsafe) let observer = CFRunLoopObserverCreateWithHandler(
+        nil, CFRunLoopActivity([.beforeWaiting, .exit]).rawValue, true, 0
+      ) { _, _ in
+        MainActor._assumeIsolated {
+          body()
+        }
+      }
+      CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+      return {
+        CFRunLoopObserverInvalidate(observer)
+      }
+    }
   }
 
   extension NSViewController {
