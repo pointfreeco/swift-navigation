@@ -68,6 +68,7 @@
   /// is cancelled.
   enum BoundControl: String, CaseIterable, Codable, Sendable {
     case slider
+    case progressIndicator
     case popUpButton
     case textView
     case tableView
@@ -93,6 +94,11 @@
         let slider = NSSlider()
         token = slider.bind(value: $value)
         control = slider
+      case .progressIndicator:
+        @UIBinding var isAnimated = false
+        let progressIndicator = NSProgressIndicator()
+        token = progressIndicator.bind(isAnimated: $isAnimated)
+        control = progressIndicator
       case .popUpButton:
         @UIBinding var choice = "first"
         let popUpButton = NSPopUpButton()

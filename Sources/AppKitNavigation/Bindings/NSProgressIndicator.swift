@@ -21,15 +21,27 @@ extension NSProgressIndicator {
   @discardableResult
   public func bind(isAnimated: UIBinding<Bool>) -> ObserveToken {
     unbindIsAnimated()
+    let boundAnimation = BoundAnimation()
+    self.boundAnimation = boundAnimation
     let token = observe { [weak self] in
       guard let self else { return }
-      boundIsAnimated = isAnimated.wrappedValue
+      boundAnimation.isAnimated = isAnimated.wrappedValue
       updateAnimation()
     }
     // NB: The token has to be retained by the progress indicator itself. Returning a freshly
     //     created token would cancel the observation the moment the caller discarded it, which
     //     'bind' is marked '@discardableResult' to encourage.
-    let observationToken = ObserveToken { token.cancel() }
+    let observationToken = ObserveToken { [weak self] in
+      token.cancel()
+      MainActor.runOnMainThread {
+        // NB: Cancelled off the main thread, this may come after another binding took over.
+        guard let self, self.boundAnimation === boundAnimation else { return }
+        self.boundAnimation = nil
+        if self.valueToken?.isCancelled == false {
+          self.updateAnimation()
+        }
+      }
+    }
     isAnimatedToken = observationToken
     return observationToken
   }
@@ -38,7 +50,6 @@ extension NSProgressIndicator {
   public func unbindIsAnimated() {
     isAnimatedToken?.cancel()
     isAnimatedToken = nil
-    boundIsAnimated = nil
   }
 
   /// Shows the progress a closure returns, and follows it as it changes.
@@ -88,7 +99,7 @@ extension NSProgressIndicator {
   /// Starts or stops the animation: as ``bind(isAnimated:)`` has it, and otherwise for as long as
   /// the progress is indeterminate.
   private func updateAnimation() {
-    if boundIsAnimated ?? isIndeterminate {
+    if boundAnimation?.isAnimated ?? isIndeterminate {
       startAnimation(nil)
     } else {
       stopAnimation(nil)
@@ -96,16 +107,16 @@ extension NSProgressIndicator {
   }
 
   /// The value ``bind(isAnimated:)`` applied last, while it is in place.
-  private var boundIsAnimated: Bool? {
-    get { objc_getAssociatedObject(self, Self.boundIsAnimatedKey) as? Bool }
+  private var boundAnimation: BoundAnimation? {
+    get { objc_getAssociatedObject(self, Self.boundAnimationKey) as? BoundAnimation }
     set {
       objc_setAssociatedObject(
-        self, Self.boundIsAnimatedKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC
+        self, Self.boundAnimationKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC
       )
     }
   }
 
-  private static let boundIsAnimatedKey = malloc(1)!
+  private static let boundAnimationKey = malloc(1)!
 
   private var valueToken: ObserveToken? {
     get { objc_getAssociatedObject(self, Self.valueTokenKey) as? ObserveToken }
@@ -128,6 +139,13 @@ extension NSProgressIndicator {
   }
 
   private static let isAnimatedTokenKey = malloc(1)!
+}
+
+/// What one ``AppKit/NSProgressIndicator/bind(isAnimated:)`` has to say about the animation, told
+/// apart from another's by identity.
+@MainActor
+private final class BoundAnimation {
+  var isAnimated = false
 }
 
 #endif

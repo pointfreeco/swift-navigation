@@ -233,12 +233,12 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
     private let row: (ItemIdentifier) -> Int?
     private let itemIdentifier: (Int) -> ItemIdentifier?
 
-    /// The bound items that had their rows selected when the table and the binding last agreed.
+    /// The bound items when the binding was last applied to the table, or written from it.
+    private var appliedIdentifiers: Set<ItemIdentifier> = []
+    /// Those of them whose rows were selected then. The others had no row.
     private var selectedIdentifiers: Set<ItemIdentifier> = []
     /// The rows the table had selected then.
     private var knownRowIndexes = IndexSet()
-    /// Whether some of the bound items had no row then.
-    private var isMissingRows = false
     private var isSelecting = false
 
     init(
@@ -262,16 +262,25 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
     /// Selects the rows of the bound items that have one.
     func selectBoundRows() {
         guard let tableView else { return }
-        var rowsToSelect = IndexSet()
-        selectedIdentifiers = []
-        isMissingRows = false
-        for identifier in read() {
-            if let row = currentRow(of: identifier) {
-                rowsToSelect.insert(row)
-                selectedIdentifiers.insert(identifier)
-            } else {
-                isMissingRows = true
+        var boundIdentifiers = read()
+        if !keepsItemsThatAReloadRemoves {
+            // NB: Only items whose rows were selected are gone when they have none. Others never
+            //     had one, and are still waiting for it.
+            let removedIdentifiers = boundIdentifiers.filter { identifier in
+                selectedIdentifiers.contains(identifier) && !hasRow(identifier)
             }
+            if !removedIdentifiers.isEmpty {
+                boundIdentifiers.subtract(removedIdentifiers)
+                write(boundIdentifiers)
+            }
+        }
+        appliedIdentifiers = boundIdentifiers
+        selectedIdentifiers = []
+        var rowsToSelect = IndexSet()
+        for identifier in boundIdentifiers {
+            guard let row = rowInTable(of: identifier) else { continue }
+            rowsToSelect.insert(row)
+            selectedIdentifiers.insert(identifier)
         }
         if tableView.selectedRowIndexes != rowsToSelect {
             isSelecting = true
@@ -289,21 +298,20 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
         guard let tableView, !isSelecting else { return }
         let boundIdentifiers = read()
         var identifiers = Set(rowsToWriteBack(tableView).compactMap(itemIdentifier))
-        // NB: Selected rows that go away are not the user choosing others, so the bound items that
-        //     still have no row stay bound. A single selection never gets here: its one item either
-        //     had its row selected or had none.
-        let identifiersWithoutARow = boundIdentifiers.filter { identifier in
-            !selectedIdentifiers.contains(identifier) && currentRow(of: identifier) == nil
-        }
-        if !identifiersWithoutARow.isEmpty, !selectedIdentifiers.isEmpty,
-            identifiers == selectedIdentifiers.filter({ currentRow(of: $0) != nil })
-        {
-            identifiers.formUnion(identifiersWithoutARow)
-        } else {
-            isMissingRows = false
-        }
-        selectedIdentifiers = identifiers.subtracting(identifiersWithoutARow)
+        let remainingIdentifiers = selectedIdentifiers.filter(hasRow)
+        let haveRowsGoneAway =
+            remainingIdentifiers != selectedIdentifiers && identifiers == remainingIdentifiers
+        let waitingIdentifiers = appliedIdentifiers.subtracting(selectedIdentifiers)
+        selectedIdentifiers = identifiers
         knownRowIndexes = tableView.selectedRowIndexes
+        if haveRowsGoneAway {
+            // NB: The model has chosen other items already, which the observation is about to
+            //     select. What became of the previous ones no longer matters.
+            guard boundIdentifiers == appliedIdentifiers else { return }
+            // NB: Nobody chose other rows, so the bound items that wait for a row go on waiting.
+            identifiers.formUnion(waitingIdentifiers)
+        }
+        appliedIdentifiers = identifiers
         guard boundIdentifiers != identifiers else { return }
         write(identifiers)
     }
@@ -313,31 +321,40 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
     /// anyone nor shows through key-value observation. The same goes for an item that gets a row —
     /// from a snapshot, say, or as an outline expands its parent.
     func runLoopDidTurn() {
-        guard let tableView else { return }
-        if tableView.selectedRowIndexes != knownRowIndexes {
-            if !keepsItemsThatAReloadRemoves {
-                let boundIdentifiers = read()
-                let removedIdentifiers = boundIdentifiers.filter { identifier in
-                    selectedIdentifiers.contains(identifier) && currentRow(of: identifier) == nil
-                }
-                if !removedIdentifiers.isEmpty {
-                    write(boundIdentifiers.subtracting(removedIdentifiers))
-                }
-            }
+        guard let tableView, !isTrackingTheUser(in: tableView) else { return }
+        let hasLostItsSelection =
+            tableView.selectedRowIndexes.isEmpty && !knownRowIndexes.isEmpty
+        if hasLostItsSelection || hasRowForWaitingItem {
             selectBoundRows()
-        } else if isMissingRows {
-            let hasNewRow = read().contains { identifier in
-                !selectedIdentifiers.contains(identifier) && currentRow(of: identifier) != nil
-            }
-            if hasNewRow {
-                selectBoundRows()
-            }
         }
     }
 
-    /// The row of an item, or `nil` when the table has none for it — also while a lookup in the
-    /// app's own data is ahead of the table.
-    private func currentRow(of identifier: ItemIdentifier) -> Int? {
+    /// Whether the user is in the middle of a click or a drag. The table selects rows as the mouse
+    /// goes along, and only reports the selection once the button is released.
+    private func isTrackingTheUser(in tableView: NSTableView) -> Bool {
+        // NB: Measured on macOS 26.6 and 27.2: the run loop is in this mode from mouse down to
+        //     mouse up, whether the table tracks the mouse itself or through gesture recognizers.
+        //     The recognizers are asked too, for gestures that are not the mouse's.
+        RunLoop.current.currentMode == .eventTracking
+            || tableView.gestureRecognizers.contains { gestureRecognizer in
+                gestureRecognizer.state == .began || gestureRecognizer.state == .changed
+            }
+    }
+
+    private var hasRowForWaitingItem: Bool {
+        appliedIdentifiers.count > selectedIdentifiers.count
+            && read().contains { identifier in
+                !selectedIdentifiers.contains(identifier) && rowInTable(of: identifier) != nil
+            }
+    }
+
+    private func hasRow(_ identifier: ItemIdentifier) -> Bool {
+        (row(identifier) ?? -1) >= 0
+    }
+
+    /// The row of an item, or `nil` while the table has none for it. A lookup in the app's own data
+    /// may be ahead of the table, which has yet to reload.
+    private func rowInTable(of identifier: ItemIdentifier) -> Int? {
         guard let tableView, let row = row(identifier), row >= 0, row < tableView.numberOfRows
         else { return nil }
         return row

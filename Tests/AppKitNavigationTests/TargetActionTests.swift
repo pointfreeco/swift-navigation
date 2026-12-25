@@ -119,6 +119,21 @@
       XCTAssertEqual(closureCallCount, 1)
     }
 
+    /// Set explicitly, the double action does not follow the action when the proxy takes that over.
+    @MainActor
+    func testDoubleActionThatEqualsTheActionKeepsFiringAlongsideClosureActions() {
+      let recipient = ActionRecipient()
+      let tableView = NSTableView()
+      tableView.target = recipient
+      tableView.action = #selector(ActionRecipient.recordAction(_:))
+      tableView.doubleAction = #selector(ActionRecipient.recordAction(_:))
+
+      tableView.addAction { _ in }
+      tableView.sendAction(tableView.doubleAction, to: tableView.target)
+
+      XCTAssertEqual(recipient.callCount, 1)
+    }
+
     @MainActor
     func testPathControlDoubleActionKeepsFiringAlongsideURLBinding() {
       let recipient = ActionRecipient()

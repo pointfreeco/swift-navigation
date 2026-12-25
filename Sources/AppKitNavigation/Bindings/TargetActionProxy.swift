@@ -14,7 +14,8 @@ extension DoubleActionSending {
   /// The double action the control was given, or `nil` if it has none of its own.
   ///
   /// A table or a browser without one reports its action instead, which is also what it sends for
-  /// the second click.
+  /// the second click. So ask only once the proxy has taken the action over: a double action the
+  /// app set does not follow then, even if it was the same as the action.
   fileprivate var ownDoubleAction: Selector? {
     doubleAction == action ? nil : doubleAction
   }
@@ -89,11 +90,11 @@ class TargetActionProxy: NSObject {
       //     OS version, so text fields need nothing more.
       control.addTarget(self, action: #selector(invokeAction(_:)), for: [.primaryActionTriggered])
     } else {
+      takeOverTargetAction(of: owner)
       // NB: The double action goes to the same target, which is this proxy from now on.
       if let control = owner as? any DoubleActionSending, control.ownDoubleAction != nil {
         takeOverDoubleAction(of: control)
       }
-      takeOverTargetAction(of: owner)
     }
 
     if let textField = owner as? NSTextField {
@@ -141,9 +142,8 @@ class TargetActionProxy: NSObject {
     }
   }
 
-  /// Makes the control send its double action to this proxy, and remembers the one it had. Has to
-  /// come before ``takeOverTargetAction(of:)``: whether the control has a double action of its own
-  /// shows only next to its original action.
+  /// Makes the control send its double action to this proxy, and remembers the one it had. Comes
+  /// after ``takeOverTargetAction(of:)``, which is what tells the two apart.
   private func takeOverDoubleAction(of control: some DoubleActionSending) {
     guard control.doubleAction != #selector(invokeDoubleAction(_:)) else { return }
     originDoubleAction = control.ownDoubleAction
@@ -216,8 +216,8 @@ class TargetActionProxy: NSObject {
   func addDoubleAction(
     on control: some DoubleActionSending, _ actionClosure: @escaping ActionClosure
   ) -> ActionIdentifier {
-    takeOverDoubleAction(of: control)
     takeOverTargetAction(of: control)
+    takeOverDoubleAction(of: control)
     let doubleAction = Action(closure: actionClosure)
     doubleActions.append(doubleAction)
     return doubleAction.id

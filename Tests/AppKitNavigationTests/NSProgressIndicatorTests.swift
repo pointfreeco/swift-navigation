@@ -121,18 +121,36 @@
     }
 
     @MainActor
-    func testProgressDecidesOnTheAnimationOnceItsOwnBindingIsGone() async {
-      @UIBinding var fractionCompleted: Double? = 50
-      @UIBinding var isAnimated = false
+    func testProgressDecidesOnTheAnimationOnceItsOwnBindingIsGone() {
+      for cancelsTheToken in [true, false] {
+        @UIBinding var isAnimated = false
+        let progressIndicator = SpyProgressIndicator()
+        let token = progressIndicator.bind(isAnimated: $isAnimated)
+        progressIndicator.bind(value: { nil })
+        XCTAssertEqual(progressIndicator.animationRequests.last, false)
+
+        if cancelsTheToken {
+          token.cancel()
+        } else {
+          progressIndicator.unbindIsAnimated()
+        }
+
+        XCTAssertEqual(progressIndicator.animationRequests.last, true)
+      }
+    }
+
+    @MainActor
+    func testCancellingAReplacedAnimationBindingLeavesTheNewOneAlone() async {
+      @UIBinding var first = false
+      @UIBinding var second = false
       let progressIndicator = SpyProgressIndicator()
-      progressIndicator.bind(isAnimated: $isAnimated)
-      progressIndicator.bind(value: { fractionCompleted })
+      let replacedToken = progressIndicator.bind(isAnimated: $first)
+      progressIndicator.bind(isAnimated: $second)
 
-      progressIndicator.unbindIsAnimated()
-      fractionCompleted = nil
-      await Task.yield()
+      replacedToken.cancel()
+      progressIndicator.bind(value: { nil })
 
-      XCTAssertEqual(progressIndicator.animationRequests.last, true)
+      XCTAssertEqual(progressIndicator.animationRequests.last, false)
     }
 
     @MainActor

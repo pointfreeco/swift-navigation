@@ -112,8 +112,6 @@
       #expect(selectedCategory == "Colors")
     }
 
-    /// A diffable data source is not observable, so nothing re-runs the binding when a snapshot
-    /// brings the bound item's row.
     /// Applied without animating, a snapshot reloads the table, which drops its selection without
     /// telling anyone.
     @Test("a snapshot applied without animating leaves the bound item selected")
@@ -129,6 +127,8 @@
       #expect(selectedCategory == "Shapes")
     }
 
+    /// A diffable data source is not observable, so nothing re-runs the binding when a snapshot
+    /// brings the bound item's row.
     @Test("an identifier whose row a later snapshot brings is selected once the row is there")
     func identifierIsSelectedOnceASnapshotBringsItsRow() async {
       let tableView = NSTableView()
@@ -213,6 +213,24 @@
       #expect(selection == nil)
     }
 
+    /// The binding applies the new item a moment later, so the outline reports the loss of a
+    /// selection the model has moved on from.
+    @Test("an item chosen just before the selected item goes away stays chosen")
+    func itemChosenBeforeTheSelectedItemGoesAwayStaysChosen() async {
+      let tree = Tree.fruitsAndVegetables
+      let outlineView = makeOutlineView(dataSource: tree)
+      outlineView.expandItem(tree.node(named: "Fruits"))
+      @UIBinding var selection: String? = "Apple"
+      bindSelection($selection, of: outlineView, in: tree)
+
+      selection = "Vegetables"
+      outlineView.collapseItem(tree.node(named: "Fruits"))
+      await waitUntilMainRunLoopIsIdle()
+
+      #expect(selection == "Vegetables")
+      #expect(outlineView.selectedRow == 1)
+    }
+
     // MARK: - Selection of several rows
 
     @Test("a table view's selected rows stay in step with a bound set")
@@ -280,6 +298,83 @@
 
       #expect(selectedCategories == ["Weather"])
       #expect(tableView.selectedRowIndexes == [1])
+    }
+
+    @Test("removing a selected item from the model takes it out of the bound set")
+    func removingASelectedItemFromTheModelTakesItOutOfTheSet() async {
+      @UIBinding var categories = ["Colors", "Shapes", "Weather"]
+      let tableView = makeTableView(dataSource: RowCount(3))
+      tableView.allowsMultipleSelection = true
+      @UIBinding var selectedCategories: Set<String> = ["Shapes", "Weather"]
+      tableView.bind(
+        selection: $selectedCategories,
+        row: { category in categories.firstIndex(of: category) },
+        itemIdentifier: { row in categories[row] }
+      )
+
+      // NB: As many rows as before, so the table keeps its selected rows and reports nothing.
+      categories[1] = "Music"
+      tableView.reloadData()
+      await waitUntilMainRunLoopIsIdle()
+
+      #expect(selectedCategories == ["Weather"])
+      #expect(tableView.selectedRowIndexes == [2])
+    }
+
+    /// The model already has the new row, which the table only learns of when it reloads.
+    @Test("an item whose row is ahead of the table stays in the bound set")
+    func itemWhoseRowIsAheadOfTheTableStaysInTheSet() async {
+      @UIBinding var categories = ["Colors", "Shapes"]
+      let rowCount = RowCount(2)
+      let tableView = makeTableView(dataSource: rowCount)
+      tableView.allowsMultipleSelection = true
+      @UIBinding var selectedCategories: Set<String> = ["Shapes"]
+      tableView.bind(
+        selection: $selectedCategories,
+        row: { category in categories.firstIndex(of: category) },
+        itemIdentifier: { row in categories[row] }
+      )
+
+      categories.insert("Airports", at: 0)
+      await waitUntilMainRunLoopIsIdle()
+      #expect(selectedCategories == ["Shapes"])
+
+      rowCount.count = 3
+      tableView.reloadData()
+      await waitUntilMainRunLoopIsIdle()
+      #expect(selectedCategories == ["Shapes"])
+      #expect(tableView.selectedRowIndexes == [2])
+    }
+
+    @Test("an item removed while the bound set changes leaves the set all the same")
+    func itemRemovedWhileTheSetChangesLeavesIt() async {
+      let (tableView, dataSource) = makeDiffableTableView(items: ["Colors", "Shapes", "Weather"])
+      @UIBinding var selectedCategories: Set<String> = ["Colors", "Shapes"]
+      tableView.bind(selection: $selectedCategories, dataSource: dataSource)
+
+      selectedCategories.insert("Weather")
+      apply(["Colors", "Weather"], to: dataSource)
+      await waitUntilMainRunLoopIsIdle()
+
+      #expect(selectedCategories == ["Colors", "Weather"])
+      #expect(tableView.selectedRowIndexes == [0, 1])
+    }
+
+    @Test("a set chosen just before the selected items go away stays chosen")
+    func setChosenBeforeTheSelectedItemsGoAwayStaysChosen() async {
+      let tree = Tree.fruitsAndVegetables
+      let outlineView = makeOutlineView(dataSource: tree)
+      outlineView.allowsMultipleSelection = true
+      outlineView.expandItem(tree.node(named: "Fruits"))
+      @UIBinding var selection: Set<String> = ["Apple"]
+      bindSelection($selection, of: outlineView, in: tree)
+
+      selection = ["Vegetables"]
+      outlineView.collapseItem(tree.node(named: "Fruits"))
+      await waitUntilMainRunLoopIsIdle()
+
+      #expect(selection == ["Vegetables"])
+      #expect(outlineView.selectedRowIndexes == [1])
     }
 
     @Test("collapsing a parent takes the selected items inside it out of the bound set")
@@ -529,7 +624,7 @@
 
     /// A table's rows, with nothing in them.
     private final class RowCount: NSObject, NSTableViewDataSource {
-      let count: Int
+      var count: Int
 
       init(_ count: Int) {
         self.count = count
