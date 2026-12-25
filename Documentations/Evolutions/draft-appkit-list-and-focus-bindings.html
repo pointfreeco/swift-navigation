@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - AppKit 控件绑定第三批</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> AppKit 控件绑定第三批：列表的右键菜单、双击与多选，单选勾号，焦点，手势与数值</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-25</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-appkit-list-and-focus-bindings.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>给 AppKitNavigation 补七类功能：表格与大纲的右键菜单、双击、多选；菜单项的单选勾号；任意视图的键盘焦点；手势识别器的闭包动作；滑块、步进器、进度条缺的数值类型。用到这些的 App 可以删掉对应的代理方法、<code>@objc</code> 方法和防回声标志位。</p>
+  <p>顺带修一个现有的 bug：macOS 26 及更早系统上，库接管控件之后，App 自己设的双击动作会失效。除焦点绑定换了声明位置外都是新增，现有调用不用改。</p>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <p>2026-12-25 搜了依赖本库的 11 个项目，下面这些还在手写：</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>手写的代码</th><th>处数</th></tr></thead>
+    <tbody>
+      <tr><td>右键菜单先判断点的是哪几行，还要分辨是鼠标还是键盘唤出</td><td>19 个文件</td></tr>
+      <tr><td>菜单项按「当前值是不是这一项」打勾，再写一个动作改模型</td><td>约 20 处</td></tr>
+      <tr><td>表格 <code>doubleAction</code> 加一个 <code>@objc</code> 方法，里面查被双击的条目</td><td>12 个文件</td></tr>
+      <tr><td>表格多选与模型互相同步，用标志位挡回声</td><td>2 个 App</td></tr>
+      <tr><td><code>makeFirstResponder</code> 把焦点交给表格或文本视图，用户移走焦点时模型不知道</td><td>约 10 处</td></tr>
+      <tr><td>手势识别器的 <code>@objc</code> 动作方法</td><td>4 处</td></tr>
+      <tr><td>进度条按有没有进度值切换不确定状态</td><td>1 处</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>另外，<code>NSSlider.bind(value:)</code> 只收 <code>Float</code>，<code>NSStepper.bind(value:)</code> 只收 <code>Double</code>，与模型里常用的类型正好错开。</p>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-removed"></i>删除</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 470" role="img" aria-label="What changes in AppKitNavigation/Bindings">
+    <rect class="group" x="10" y="10" width="300" height="450" rx="10"/>
+    <text class="group-label" x="22" y="30">Controls</text>
+    <rect class="box-changed" x="25" y="42" width="270" height="44" rx="6"/><text x="35" y="60">NSSlider</text><text class="caption" x="35" y="77">Float + Double</text>
+    <rect class="box-changed" x="25" y="94" width="270" height="44" rx="6"/><text x="35" y="112">NSStepper</text><text class="caption" x="35" y="129">Double + Int</text>
+    <rect class="box-changed" x="25" y="146" width="270" height="44" rx="6"/><text x="35" y="164">NSMenuItem</text><text class="caption" x="35" y="181">bind(isOn:) + bind(isOn:equals:)</text>
+    <rect class="box-added" x="25" y="198" width="270" height="44" rx="6"/><text x="35" y="216">NSGestureRecognizer</text><text class="caption" x="35" y="233">addAction, removeAction(for:)</text>
+    <rect class="box-changed" x="25" y="250" width="270" height="44" rx="6"/><text x="35" y="268">NSProgressIndicator</text><text class="caption" x="35" y="285">bind(isAnimated:) + bind(value:)</text>
+    <rect class="box-added" x="25" y="320" width="270" height="44" rx="6"/><text x="35" y="338">NSView.bind(focus:)</text><text class="caption" x="35" y="355">KVO on window?.firstResponder</text>
+    <rect class="box-removed" x="25" y="390" width="270" height="44" rx="6"/><text class="strike" x="35" y="408">NSTextField.bind(focus:)</text><text class="caption" x="35" y="425">moved to NSView</text>
+    <path class="arrow" d="M 160 390 L 160 366"/>
+
+    <rect class="group" x="340" y="10" width="300" height="450" rx="10"/>
+    <text class="group-label" x="352" y="30">Shared machinery</text>
+    <rect class="box-kept" x="355" y="42" width="270" height="44" rx="6"/><text x="365" y="60">establishBinding</text><text class="caption" x="365" y="77">target-action + KVO + observe</text>
+    <rect class="box-changed" x="355" y="146" width="270" height="78" rx="6"/><text x="365" y="164">TargetActionProxy</text><text class="caption" x="365" y="181">target / action, below macOS 27</text><text class="caption" x="365" y="198">+ doubleAction with them; on 27 only</text><text class="caption" x="365" y="213">once a double action is added</text>
+    <rect class="box-added" x="355" y="250" width="270" height="44" rx="6"/><text x="365" y="268">DoubleActionSending</text><text class="caption" x="365" y="285">NSTableView, NSPathControl, NSBrowser</text>
+    <rect class="box-changed" x="355" y="320" width="270" height="44" rx="6"/><text x="365" y="338">bindSelectedRows</text><text class="caption" x="365" y="355">shared by both selections</text>
+    <rect class="box-added" x="355" y="390" width="270" height="44" rx="6"/><text x="365" y="408">ContextMenuPresenter</text><text class="caption" x="365" y="425">NSMenuDelegate</text>
+    <path class="arrow" d="M 295 64 L 355 62"/>
+    <path class="arrow" d="M 295 116 L 355 72"/>
+    <path class="arrow" d="M 295 160 L 355 80"/>
+    <path class="arrow" d="M 295 220 L 355 200"/>
+    <path class="arrow" d="M 490 86 L 490 146"/>
+    <path class="arrow" d="M 490 224 L 490 250"/>
+
+    <rect class="group" x="670" y="10" width="320" height="450" rx="10"/>
+    <text class="group-label" x="682" y="30">NSTableView (and NSOutlineView)</text>
+    <rect class="box-added" x="685" y="163" width="290" height="44" rx="6"/><text x="695" y="181">addDoubleAction</text><text class="caption" x="695" y="198">by row, or by item identifier</text>
+    <rect class="box-changed" x="685" y="268" width="290" height="44" rx="6"/><text x="695" y="286">bind(selection: Item?)</text><text class="caption" x="695" y="303">same behavior</text>
+    <rect class="box-added" x="685" y="320" width="290" height="44" rx="6"/><text x="695" y="338">bind(selection: Set&lt;Item&gt;)</text><text class="caption" x="695" y="355">row lookups, AppKit and AppKitPlus sources</text>
+    <rect class="box-added" x="685" y="390" width="290" height="44" rx="6"/><text x="695" y="408">contextMenu(itemIdentifier:update:)</text><text class="caption" x="695" y="425">removeContextMenu()</text>
+    <path class="arrow" d="M 685 185 L 625 185"/>
+    <path class="arrow" d="M 685 290 L 625 332"/>
+    <path class="arrow" d="M 685 342 L 625 346"/>
+    <path class="arrow" d="M 685 412 L 625 412"/>
+  </svg>
+  </div>
+  <p class="figure-caption">改了什么：左边是各控件的绑定，中间是共用的内部机制，右边是表格与大纲。</p>
+
+  <div class="figure">
+  <svg viewBox="0 0 1000 330" role="img" aria-label="Call flow of the context menu and the double action">
+    <rect class="group" x="10" y="10" width="480" height="310" rx="10"/>
+    <text class="group-label" x="22" y="30">Right click, or the keyboard</text>
+    <rect class="box-kept" x="25" y="42" width="450" height="34" rx="6"/><text x="35" y="64">NSTableView.menu</text>
+    <rect class="box-added" x="25" y="110" width="450" height="78" rx="6"/><text x="35" y="130">ContextMenuPresenter.menuNeedsUpdate</text><text class="caption" x="35" y="149">rows from clickedRow and selectedRowIndexes</text><text class="caption" x="35" y="165">menu.removeAllItems()</text><text class="caption" x="35" y="181">itemIdentifier(row) for each row</text>
+    <rect class="box-added" x="25" y="250" width="450" height="44" rx="6"/><text x="35" y="268">update(menu, identifiers)</text><text class="caption" x="35" y="285">the app adds its items</text>
+    <path class="arrow" d="M 250 76 L 250 110"/>
+    <path class="arrow" d="M 250 188 L 250 250"/>
+
+    <rect class="group" x="510" y="10" width="480" height="310" rx="10"/>
+    <text class="group-label" x="522" y="30">Double click</text>
+    <rect class="box-kept" x="525" y="42" width="450" height="34" rx="6"/><text x="535" y="64">NSTableView.doubleAction</text>
+    <rect class="box-changed" x="525" y="110" width="450" height="44" rx="6"/><text x="535" y="128">TargetActionProxy.invokeDoubleAction(_:)</text><text class="caption" x="535" y="145">the table's target from now on</text>
+    <rect class="box-kept" x="525" y="250" width="210" height="44" rx="6"/><text x="535" y="268">The app's doubleAction</text><text class="caption" x="535" y="285">sent to its own target</text>
+    <rect class="box-added" x="765" y="250" width="210" height="44" rx="6"/><text x="775" y="268">action(item)</text><text class="caption" x="775" y="285">only when clickedRow &gt;= 0</text>
+    <path class="arrow" d="M 750 76 L 750 110"/>
+    <path class="arrow" d="M 690 154 L 630 250"/>
+    <path class="arrow" d="M 810 154 L 870 250"/>
+  </svg>
+  </div>
+  <p class="figure-caption">右键菜单与双击各自的调用链。</p>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <h3>列表的右键菜单</h3>
+  <p><code>NSTableView.contextMenu(itemIdentifier:update:)</code>，大纲继承同一个方法。菜单每次打开前，库先清空它，再把菜单和这次针对的标识交给闭包，由闭包加菜单项。针对哪几行，规则与 Finder 相同：</p>
+  <ul>
+    <li>右键点在选区内的行上：整个选区，按行的顺序。</li>
+    <li>点在选区外的行上：只有那一行，选区不变。想先选中它的 App，在闭包里改模型的选中。</li>
+    <li>点在空白处：空数组。闭包可以照样加菜单项，什么都不加就不弹菜单。</li>
+    <li>从键盘唤出：整个选区。</li>
+  </ul>
+  <h3>列表的双击</h3>
+  <p><code>NSTableView.addDoubleAction(…)</code>，与现有的 <code>addAction</code> 对应。只在双击落在某一行上时调用闭包，表头和空白处不算。带 <code>itemIdentifier:</code> 的版本直接交出条目。App 原来设的 <code>doubleAction</code> 照常触发。</p>
+  <h3>双击动作的接管</h3>
+  <ul>
+    <li>macOS 27 以下，代理接管控件时，把 App 已经设好的 <code>doubleAction</code> 一并接过来转发，这就修了现有的 bug。</li>
+    <li>27 及以上，第一次在表格上加双击闭包时才接管这张表格的 target，因为系统没有双击的控件事件。</li>
+    <li>「先设 <code>target</code> / <code>doubleAction</code>，再加双击闭包」这条顺序规则，对用到双击闭包的表格在所有系统上都成立。</li>
+  </ul>
+  <h3>表格与大纲的多选</h3>
+  <ul>
+    <li>表格是实情：用户改了选区，写回的就是当前选中的行；选中的行被删掉、被筛掉、被折叠隐藏时，它们的标识从集合里移走，「删除所选」不会动到看不见的条目。</li>
+    <li>模型写进来的标识暂时没有行时留在集合里，等行出现再选上。</li>
+    <li>表格要由 App 打开 <code>allowsMultipleSelection</code>。</li>
+  </ul>
+  <h3>菜单项的单选勾号</h3>
+  <p><code>NSMenuItem.bind(isOn:equals:)</code> 与对应的构造器。绑定的值等于这一项的值时打勾，选中它就把值写进模型；再选一次已经打勾的项，值不变。做在单个菜单项上，一个菜单里能放几组。</p>
+  <h3>任意视图的键盘焦点</h3>
+  <p><code>bind(focus:equals:)</code> 与 <code>bind(focus:)</code> 从 <code>NSTextField</code> 移到 <code>NSView</code>，另加 <code>unbindFocus()</code>。</p>
+  <ul>
+    <li>视图自己是窗口的第一响应者就算有焦点；它的子视图有焦点不算。</li>
+    <li>文本框照旧用字段编辑器的通知判断，行为不变。</li>
+    <li>模型已经要求某个视图有焦点、而它还没进窗口时，等它进了窗口再给焦点，文本框现在也一样。</li>
+    <li>视图离开窗口算失去焦点，写回 <code>nil</code> 或 <code>false</code>。</li>
+  </ul>
+  <h3>手势识别器与数值</h3>
+  <ul>
+    <li><code>NSGestureRecognizer</code> 遵循 <code>TargetActionProtocol</code>，于是有 <code>addAction</code>、<code>removeAction(for:)</code>、<code>removeAllActions()</code>。</li>
+    <li><code>NSSlider</code> 加 <code>Double</code>，<code>NSStepper</code> 加 <code>Int</code>；换一种数值类型再绑定，会替换掉之前的那一个。</li>
+    <li><code>NSProgressIndicator.bind(value:)</code> 收一个闭包，返回 <code>nil</code> 时切到不确定状态并播放动画。用闭包是因为模型里的进度常是只读属性，做不成 <code>UIBinding</code>。</li>
+  </ul>
+  <div class="callout callout-note">
+    <p class="callout-title">没有询问就采用的假设</p>
+    <ul>
+      <li>右键菜单的闭包收到菜单对象本身，而不是返回一组菜单项。</li>
+      <li>双击和右键菜单只提供查找函数的版本，直接传 <code>dataSource.itemIdentifier(forRow:)</code>。</li>
+      <li>下游 App 改用新接口不在这一批。</li>
+    </ul>
+  </div>
+  <details>
+    <summary>非目标</summary>
+    <div class="details-body">
+      <ul>
+        <li>由状态打开和关闭独立窗口：用户决定另起一份提案。</li>
+        <li>鼠标、键盘与视图生命周期事件：要在运行时替换系统方法，与 0012 冲突。</li>
+        <li>应用、窗口、菜单的系统通知：<code>NotificationCenter</code> 自己就有异步序列。</li>
+        <li>表格、大纲、集合视图的数据源：AppKit 与 AppKitPlus 的 diffable 数据源已经覆盖。</li>
+        <li><code>NSComboBox</code>、<code>NSBrowser</code>、<code>NSPageController</code>、单选按钮：11 个项目里都没有用到。</li>
+        <li>滚动位置与缩放：下游只想在滚动时收到通知，没有一处要存进模型。</li>
+        <li>在列表上按 Return 触发双击动作：AppKit 不提供这个动作。</li>
+        <li>集合视图的右键菜单与双击：没有 <code>clickedRow</code>，目前只有一处会用到。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="interface">
+  <h2>界面原型图</h2>
+  <p>库本身没有界面，改的是示例 App 的四个页面。只画变动的分组。</p>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-removed"></i>删除</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 620" role="img" aria-label="Wireframes of the four example pages">
+    <rect class="group" x="10" y="10" width="480" height="250" rx="10"/>
+    <text class="group-label" x="22" y="30">NSControlBindingsViewController · "Controls"</text>
+    <rect class="box-changed" x="25" y="42" width="450" height="44" rx="6"/><text x="35" y="60">Slider</text><text class="caption" x="35" y="77">slider : NSSlider · value: Model.sliderValue (Double)</text>
+    <rect class="box-changed" x="25" y="94" width="450" height="44" rx="6"/><text x="35" y="112">Stepper</text><text class="caption" x="35" y="129">stepper : NSStepper · value: Model.stepperValue (Int)</text>
+    <rect class="box-added" x="25" y="146" width="450" height="44" rx="6"/><text x="35" y="164">Progress</text><text class="caption" x="35" y="181">progressIndicator : NSProgressIndicator · value: Model.sliderValue</text>
+    <rect class="box-added" x="25" y="198" width="450" height="44" rx="6"/><text x="35" y="216">Click gesture</text><text class="caption" x="35" y="233">clickCountLabel · clickArea : NSBox · gesture addAction</text>
+
+    <rect class="group" x="510" y="10" width="480" height="340" rx="10"/>
+    <text class="group-label" x="522" y="30">TableSelectionViewController · "Table"</text>
+    <rect class="box-changed" x="525" y="42" width="450" height="190" rx="6"/><text x="535" y="60">tableView : NSTableView</text><text class="caption" x="535" y="77">dataSource: tableDataSource · selection: Model.selectedPlanets</text>
+    <text class="caption" x="545" y="105">Mercury</text><text class="caption" x="545" y="130">Venus (selected)</text><text class="caption" x="545" y="155">Earth (selected)</text><text class="caption" x="545" y="180">Mars</text><text class="caption" x="545" y="205">Jupiter</text>
+    <rect class="box-added" x="745" y="112" width="215" height="82" rx="6"/><text x="755" y="132">NSMenu</text><text class="caption" x="755" y="152">Open 2 Planets</text><text class="caption" x="755" y="172">Deselect</text>
+    <path class="arrow arrow-weak" d="M 660 127 L 745 135"/>
+    <rect class="box-changed" x="525" y="240" width="450" height="44" rx="6"/><text x="535" y="258">Selection</text><text class="caption" x="535" y="275">Venus, Earth · [Select the Inner Planets] [Clear]</text>
+    <rect class="box-added" x="525" y="292" width="450" height="44" rx="6"/><text x="535" y="310">Last opened</text><text class="caption" x="535" y="327">lastOpenedLabel : NSTextField · value: Model.lastOpenedPlanet</text>
+
+    <rect class="group" x="10" y="280" width="480" height="330" rx="10"/>
+    <text class="group-label" x="22" y="300">OptionBindingsViewController · "Menu checkmarks"</text>
+    <rect class="box-kept" x="25" y="312" width="450" height="44" rx="6"/><text x="35" y="330">Grid</text><text class="caption" x="35" y="347">viewOptionsButton : NSPopUpButton, pull-down</text>
+    <rect class="box-kept" x="60" y="372" width="380" height="44" rx="6"/><text x="70" y="390">Show the grid</text><text class="caption" x="70" y="407">isOn: Model.showsGrid</text>
+    <rect class="box-added" x="60" y="430" width="380" height="44" rx="6"/><text x="70" y="448">Apple</text><text class="caption" x="70" y="465">isOn: Model.fruit, equals: .apple</text>
+    <rect class="box-added" x="60" y="482" width="380" height="44" rx="6"/><text x="70" y="500">✓ Banana</text><text class="caption" x="70" y="517">isOn: Model.fruit, equals: .banana</text>
+    <rect class="box-added" x="60" y="534" width="380" height="44" rx="6"/><text x="70" y="552">Cherry</text><text class="caption" x="70" y="569">isOn: Model.fruit, equals: .cherry</text>
+
+    <rect class="group" x="510" y="370" width="480" height="240" rx="10"/>
+    <text class="group-label" x="522" y="390">FocusViewController · "Account"</text>
+    <rect class="box-kept" x="525" y="402" width="450" height="28" rx="6"/><text x="535" y="421">Username</text><text class="caption" x="640" y="421">NSTextField</text>
+    <rect class="box-kept" x="525" y="436" width="450" height="28" rx="6"/><text x="535" y="455">Email</text><text class="caption" x="640" y="455">NSTextField</text>
+    <rect class="box-kept" x="525" y="470" width="450" height="28" rx="6"/><text x="535" y="489">Password</text><text class="caption" x="640" y="489">NSSecureTextField</text>
+    <rect class="box-changed" x="525" y="504" width="450" height="92" rx="6"/><text x="535" y="524">Bio</text>
+    <rect class="box-added" x="640" y="514" width="320" height="72" rx="6"/><text x="650" y="534">bioTextView : NSTextView</text><text class="caption" x="650" y="552">in NSScrollView</text><text class="caption" x="650" y="569">text: Model.bio · focus: Model.focus == .bio</text>
+  </svg>
+  </div>
+  <p class="figure-caption">四个示例页面改后的样子。</p>
+  <div class="tree">
+  <ul>
+    <li><span class="node node-changed">NSControlBindingsViewController <span class="type">: NSViewController</span></span>
+      <ul>
+        <li><span class="node node-changed">slider <span class="type">: NSSlider</span></span><span class="note">value: Model.sliderValue (Double)</span></li>
+        <li><span class="node node-changed">stepper <span class="type">: NSStepper</span></span><span class="note">value: Model.stepperValue (Int)</span></li>
+        <li><span class="node node-added">progressIndicator <span class="type">: NSProgressIndicator</span></span><span class="note">value: Model.sliderValue</span></li>
+        <li><span class="node node-added">clickCountLabel <span class="type">: NSTextField</span></span><span class="note">value: Model.clickCount</span></li>
+        <li><span class="node node-added">clickArea <span class="type">: NSBox</span></span><span class="note">NSClickGestureRecognizer.addAction → Model.clickCount</span></li>
+      </ul>
+    </li>
+    <li><span class="node node-changed">TableSelectionViewController <span class="type">: NSViewController</span></span>
+      <ul>
+        <li><span class="node node-changed">tableView <span class="type">: NSTableView</span></span><span class="note">dataSource: tableDataSource · selection: Model.selectedPlanets (Set) · addDoubleAction → Model.lastOpenedPlanet</span>
+          <ul>
+            <li><span class="node node-added">NSMenu</span><span class="note">contextMenu(itemIdentifier:update:)</span></li>
+          </ul>
+        </li>
+        <li><span class="node node-added">lastOpenedLabel <span class="type">: NSTextField</span></span><span class="note">value: Model.lastOpenedPlanet</span></li>
+      </ul>
+    </li>
+    <li><span class="node node-changed">OptionBindingsViewController <span class="type">: NSViewController</span></span>
+      <ul>
+        <li><span class="node">viewOptionsButton <span class="type">: NSPopUpButton</span></span>
+          <ul>
+            <li><span class="node">NSMenuItem "Show the grid"</span><span class="note">isOn: Model.showsGrid</span></li>
+            <li><span class="node node-added">NSMenuItem per Fruit</span><span class="note">isOn: Model.fruit, equals: fruit</span></li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+    <li><span class="node node-changed">FocusViewController <span class="type">: NSViewController</span></span>
+      <ul>
+        <li><span class="node node-removed">bioTextField <span class="type">: NSTextField</span></span></li>
+        <li><span class="node node-added">NSScrollView</span>
+          <ul>
+            <li><span class="node node-added">bioTextView <span class="type">: NSTextView</span></span><span class="note">text: Model.bio · focus: Model.focus == .bio</span></li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+  </div>
+  <p class="figure-caption">层级树：按包含关系逐级排，颜色同图例。</p>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <p>源码路径省略了 <code>Sources/AppKitNavigation/</code>，测试省略了 <code>Tests/AppKitNavigationTests/</code>，示例省略了 <code>Examples/CaseStudies/AppKit/</code>。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Bindings/NSSlider.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>Double</code> 的 <code>bind(value:)</code> 与构造器；两种类型互相替换</td><td>模型多用 <code>Double</code></td><td class="numeric">1</td></tr>
+      <tr><td><code>Bindings/NSStepper.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>Int</code> 的 <code>bind(value:)</code> 与构造器；两种类型互相替换</td><td>步进器多配整数</td><td class="numeric">1</td></tr>
+      <tr><td><code>Bindings/NSProgressIndicator.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>bind(value:)</code>、<code>unbindValue()</code></td><td>显示确定与不确定的进度</td><td class="numeric">1</td></tr>
+      <tr><td><code>Bindings/NSMenuItem.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>bind(isOn:equals:)</code> 与构造器</td><td>单选勾号</td><td class="numeric">2</td></tr>
+      <tr><td><code>Bindings/NSGestureRecognizer.swift</code></td><td><span class="tag tag-added">新增</span></td><td>遵循 <code>TargetActionProtocol</code></td><td>闭包动作</td><td class="numeric">3</td></tr>
+      <tr><td><code>Bindings/TargetActionProtocol.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>文档注释写明遵循它的类型</td><td>注释不完整</td><td class="numeric">3</td></tr>
+      <tr><td><code>Bindings/TargetActionProxy.swift</code> · <code>TargetActionProxy</code></td><td><span class="tag tag-changed">修改</span></td><td>接管并转发 <code>doubleAction</code>；27 上按需接管；存双击闭包</td><td>修 bug，并支撑双击</td><td class="numeric">4</td></tr>
+      <tr><td>同上 · <code>DoubleActionSending</code></td><td><span class="tag tag-added">新增</span></td><td>internal 协议，三种控件遵循</td><td>它们的 <code>doubleAction</code> 没有共同的声明</td><td class="numeric">4</td></tr>
+      <tr><td><code>Bindings/NSTableViewDoubleAction.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>addDoubleAction</code> 两个重载与两个移除方法</td><td>双击</td><td class="numeric">4</td></tr>
+      <tr><td><code>Bindings/NSTableView.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>单选与多选共用一个私有实现；加两个 <code>Set</code> 重载；<code>RowWait</code> 改为等一组标识</td><td>多选</td><td class="numeric">5</td></tr>
+      <tr><td><code>Bindings/AppKitPlusDataSources.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>表格、大纲各加一个 <code>Set</code> 重载</td><td>AppKitPlus 数据源的多选</td><td class="numeric">5</td></tr>
+      <tr><td><code>Bindings/NSTableViewContextMenu.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>contextMenu(itemIdentifier:update:)</code>、<code>removeContextMenu()</code>、私有的 <code>ContextMenuPresenter</code></td><td>右键菜单</td><td class="numeric">6</td></tr>
+      <tr><td><code>Bindings/NSView.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>bind(focus:equals:)</code>、<code>bind(focus:)</code>、<code>unbindFocus()</code></td><td>任意视图的焦点</td><td class="numeric">7</td></tr>
+      <tr><td><code>Bindings/NSTextField.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>公开的 <code>bind(focus:…)</code> 移走，通知那一段留作 internal 的观察方法</td><td>子类扩展不能重新声明父类扩展里的同名方法</td><td class="numeric">7</td></tr>
+      <tr><td><code>CommonControlBindingTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>滑块、步进器、菜单项单选的测试</td><td>覆盖步骤 1、2</td><td class="numeric">1、2</td></tr>
+      <tr><td><code>NSProgressIndicatorTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>进度值的测试</td><td>覆盖步骤 1</td><td class="numeric">1</td></tr>
+      <tr><td><code>GestureRecognizerActionTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>手势闭包的测试</td><td>覆盖步骤 3</td><td class="numeric">3</td></tr>
+      <tr><td><code>TargetActionTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>App 的 <code>doubleAction</code> 不丢的回归测试（XCTest，拷进虚拟机也能跑）</td><td>bug 只在 26 及以下出现</td><td class="numeric">4</td></tr>
+      <tr><td><code>TableDoubleActionTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>双击闭包的测试</td><td>覆盖步骤 4</td><td class="numeric">4</td></tr>
+      <tr><td><code>TableSelectionBindingTests.swift</code>、<code>AppKitPlusDataSourceBindingTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>多选的测试</td><td>覆盖步骤 5</td><td class="numeric">5</td></tr>
+      <tr><td><code>TableContextMenuTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>右键菜单的测试</td><td>覆盖步骤 6</td><td class="numeric">6</td></tr>
+      <tr><td><code>ViewFocusTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>表格、文本视图、自定义视图的焦点测试</td><td>覆盖步骤 7</td><td class="numeric">7</td></tr>
+      <tr><td><code>TextFieldFocusTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加「进窗口后再给焦点」一条</td><td>文本框的新行为</td><td class="numeric">7</td></tr>
+      <tr><td><code>AppKit+NSControlBindingsViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>滑块改 <code>Double</code>、步进器改 <code>Int</code>，加进度条与点击手势两行</td><td>演示步骤 1、3</td><td class="numeric">8</td></tr>
+      <tr><td><code>AppKit+EnumControlsViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>去掉 <code>asDouble</code> 转换</td><td>步进器能直接绑 <code>Int</code></td><td class="numeric">8</td></tr>
+      <tr><td><code>AppKit+OptionBindingsViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>「View options」菜单里加三个水果单选项</td><td>演示步骤 2</td><td class="numeric">8</td></tr>
+      <tr><td><code>AppKit+TableSelectionViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>行星表格改成多选，加右键菜单、双击和「Last opened」一行</td><td>演示步骤 4 至 6</td><td class="numeric">8</td></tr>
+      <tr><td><code>AppKit+FocusViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>「Bio」换成文本视图</td><td>演示步骤 7</td><td class="numeric">8</td></tr>
+      <tr><td><code>Documentation.docc/AppKitNavigation.md</code></td><td><span class="tag tag-changed">修改</span></td><td>登记 <code>NSGestureRecognizer</code>、<code>NSView</code></td><td>新接口要能从首页找到</td><td class="numeric">8</td></tr>
+      <tr><td><code>swift-navigation-bindings</code> skill</td><td><span class="tag tag-changed">修改</span></td><td>绑定清单、顺序规则、常见错误表</td><td>写 App 的 agent 靠它选接口</td><td class="numeric">8</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <h3>调用点</h3>
+<pre><code>tableView.bind(selection: $model.selectedItems, dataSource: dataSource)
+tableView.addDoubleAction(itemIdentifier: dataSource.itemIdentifier(forRow:)) { [<span class="token-keyword">unowned self</span>] item <span class="token-keyword">in</span>
+  model.open([item])
+}
+tableView.contextMenu(itemIdentifier: dataSource.itemIdentifier(forRow:)) { [<span class="token-keyword">unowned self</span>] menu, items <span class="token-keyword">in</span>
+  <span class="token-keyword">guard</span> !items.isEmpty <span class="token-keyword">else</span> { <span class="token-keyword">return</span> }
+  <span class="token-keyword">let</span> openItem = <span class="token-type">NSMenuItem</span>(title: <span class="token-string">"Open"</span>, action: <span class="token-keyword">nil</span>, keyEquivalent: <span class="token-string">""</span>)
+  openItem.addAction { [<span class="token-keyword">unowned self</span>] _ <span class="token-keyword">in</span> model.open(items) }
+  menu.addItem(openItem)
+}
+
+<span class="token-keyword">for</span> order <span class="token-keyword">in</span> <span class="token-type">SortOrder</span>.allCases {
+  menu.addItem(<span class="token-type">NSMenuItem</span>(title: order.title, isOn: $model.sortOrder, equals: order))
+}
+
+outlineView.bind(focus: $model.focus, equals: .sidebar)
+
+<span class="token-keyword">let</span> clickRecognizer = <span class="token-type">NSClickGestureRecognizer</span>()
+clickRecognizer.addAction { [<span class="token-keyword">unowned self</span>] _ <span class="token-keyword">in</span> model.expand() }
+
+progressIndicator.bind(value: { [<span class="token-keyword">unowned self</span>] <span class="token-keyword">in</span> model.fractionCompleted })</code></pre>
+  <details>
+    <summary>公开接口的签名</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">extension</span> <span class="token-type">NSSlider</span> {
+  <span class="token-keyword">public convenience init</span>(frame: <span class="token-type">CGRect</span> = .zero, value: <span class="token-type">UIBinding</span>&lt;<span class="token-type">Double</span>&gt;)
+  <span class="token-macro">@discardableResult</span> <span class="token-keyword">public func</span> bind(value: <span class="token-type">UIBinding</span>&lt;<span class="token-type">Double</span>&gt;) -&gt; <span class="token-type">ObserveToken</span>
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">NSStepper</span> {
+  <span class="token-keyword">public convenience init</span>(frame: <span class="token-type">CGRect</span> = .zero, value: <span class="token-type">UIBinding</span>&lt;<span class="token-type">Int</span>&gt;)
+  <span class="token-macro">@discardableResult</span> <span class="token-keyword">public func</span> bind(value: <span class="token-type">UIBinding</span>&lt;<span class="token-type">Int</span>&gt;) -&gt; <span class="token-type">ObserveToken</span>
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">NSProgressIndicator</span> {
+  <span class="token-macro">@discardableResult</span> <span class="token-keyword">public func</span> bind(value: <span class="token-keyword">@escaping</span> () -&gt; <span class="token-type">Double</span>?) -&gt; <span class="token-type">ObserveToken</span>
+  <span class="token-keyword">public func</span> unbindValue()
+}
+
+<span class="token-macro">@MainActor</span> <span class="token-keyword">extension</span> <span class="token-type">NSMenuItem</span> {
+  <span class="token-keyword">public convenience init</span>&lt;Value: <span class="token-type">Equatable</span>&gt;(
+    title: <span class="token-type">String</span>, isOn selection: <span class="token-type">UIBinding</span>&lt;Value&gt;, equals value: Value, keyEquivalent: <span class="token-type">String</span> = <span class="token-string">""</span>
+  )
+  <span class="token-macro">@discardableResult</span>
+  <span class="token-keyword">public func</span> bind&lt;Value: <span class="token-type">Equatable</span>&gt;(isOn selection: <span class="token-type">UIBinding</span>&lt;Value&gt;, equals value: Value) -&gt; <span class="token-type">ObserveToken</span>
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">NSGestureRecognizer</span>: <span class="token-type">TargetActionProtocol</span> {}
+
+<span class="token-keyword">extension</span> <span class="token-type">NSTableView</span> {
+  <span class="token-macro">@discardableResult</span>
+  <span class="token-keyword">public func</span> bind&lt;ItemIdentifier: <span class="token-type">Hashable</span>&gt;(
+    selection: <span class="token-type">UIBinding</span>&lt;<span class="token-type">Set</span>&lt;ItemIdentifier&gt;&gt;,
+    row: <span class="token-keyword">@escaping</span> (ItemIdentifier) -&gt; <span class="token-type">Int</span>?,
+    itemIdentifier: <span class="token-keyword">@escaping</span> (<span class="token-type">Int</span>) -&gt; ItemIdentifier?
+  ) -&gt; <span class="token-type">ObserveToken</span>
+  <span class="token-macro">@discardableResult</span>
+  <span class="token-keyword">public func</span> bind&lt;SectionIdentifier, ItemIdentifier&gt;(
+    selection: <span class="token-type">UIBinding</span>&lt;<span class="token-type">Set</span>&lt;ItemIdentifier&gt;&gt;,
+    dataSource: <span class="token-type">NSTableViewDiffableDataSource</span>&lt;SectionIdentifier, ItemIdentifier&gt;
+  ) -&gt; <span class="token-type">ObserveToken</span>
+
+  <span class="token-macro">@discardableResult</span>
+  <span class="token-keyword">public func</span> addDoubleAction(_ action: <span class="token-keyword">@escaping</span> (_ row: <span class="token-type">Int</span>) -&gt; <span class="token-type">Void</span>) -&gt; <span class="token-type">UUID</span>
+  <span class="token-macro">@discardableResult</span>
+  <span class="token-keyword">public func</span> addDoubleAction&lt;ItemIdentifier&gt;(
+    itemIdentifier: <span class="token-keyword">@escaping</span> (_ row: <span class="token-type">Int</span>) -&gt; ItemIdentifier?,
+    _ action: <span class="token-keyword">@escaping</span> (ItemIdentifier) -&gt; <span class="token-type">Void</span>
+  ) -&gt; <span class="token-type">UUID</span>
+  <span class="token-keyword">public func</span> removeDoubleAction(for id: <span class="token-type">UUID</span>)
+  <span class="token-keyword">public func</span> removeAllDoubleActions()
+
+  <span class="token-macro">@discardableResult</span>
+  <span class="token-keyword">public func</span> contextMenu&lt;ItemIdentifier: <span class="token-type">Hashable</span>&gt;(
+    itemIdentifier: <span class="token-keyword">@escaping</span> (_ row: <span class="token-type">Int</span>) -&gt; ItemIdentifier?,
+    update: <span class="token-keyword">@escaping</span> (_ menu: <span class="token-type">NSMenu</span>, _ identifiers: [ItemIdentifier]) -&gt; <span class="token-type">Void</span>
+  ) -&gt; <span class="token-type">ObserveToken</span>
+  <span class="token-keyword">public func</span> removeContextMenu()
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">NSView</span> {
+  <span class="token-macro">@discardableResult</span>
+  <span class="token-keyword">public func</span> bind&lt;Value: <span class="token-type">Hashable</span>&gt;(focus: <span class="token-type">UIBinding</span>&lt;Value?&gt;, equals value: Value) -&gt; <span class="token-type">ObserveToken</span>
+  <span class="token-macro">@discardableResult</span>
+  <span class="token-keyword">public func</span> bind(focus condition: <span class="token-type">UIBinding</span>&lt;<span class="token-type">Bool</span>&gt;) -&gt; <span class="token-type">ObserveToken</span>
+  <span class="token-keyword">public func</span> unbindFocus()
+}</code></pre>
+      <p>签名的形状已在独立小程序里用 Swift 6 模式编译过，重载没有歧义。AppKitPlus 的两个 <code>Set</code> 重载与现有的单选重载同形。</p>
+    </div>
+  </details>
+  <details>
+    <summary><code>TargetActionProxy</code> 接管双击</summary>
+    <div class="details-body">
+      <ul>
+        <li>27 以下，<code>init(owner:)</code> 接管 <code>target</code> / <code>action</code> 时，若控件是 <code>DoubleActionSending</code> 且设了 <code>doubleAction</code>，记下它并换成 <code>invokeDoubleAction(_:)</code>。原来没设就保持没设，第二下点击继续发 <code>action</code>。</li>
+        <li><code>addDoubleAction(on:)</code>：还没接管 target 就先接管，再确保 <code>doubleAction</code> 指向 <code>invokeDoubleAction(_:)</code>。27 上接管后，原来的 <code>action</code> 换成只做转发的 <code>forwardAction(_:)</code>，闭包动作和绑定不会再跑一次。</li>
+        <li><code>invokeDoubleAction(_:)</code>：先把 App 的 <code>doubleAction</code> 发给原来的 target，再依次调用闭包。</li>
+        <li>闭包侧读 <code>clickedRow</code>，小于 0 就不调用。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>多选的选中同步</summary>
+    <div class="details-body">
+      <ul>
+        <li><code>bindSelectedRows(read:write:row:itemIdentifier:)</code> 是单选与多选共用的私有实现，形状照 <code>NSCollectionView.bindSelectedItems</code>。</li>
+        <li>模型变化：找到每个标识的行，一次选上，期间挡住回声。还有标识没有行时，每轮 run loop 查一次；其中任何一个有了行，就重新选一遍，再等剩下的。</li>
+        <li>选中变化的通知：写回当前选中各行的标识，并停止等待。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>右键菜单</summary>
+    <div class="details-body">
+      <p><code>ContextMenuPresenter</code> 是私有的 <code>NSObject</code>，挂在表格的关联对象上，兼任菜单的 <code>delegate</code>。移除时，表格的菜单仍是它建的那个才清掉，App 后来换上的不动。</p>
+<pre><code><span class="token-keyword">let</span> clickedRow = tableView.clickedRow
+<span class="token-keyword">let</span> selectedRows = tableView.selectedRowIndexes
+<span class="token-keyword">let</span> isOpenedFromKeyboard = <span class="token-type">NSApplication</span>.shared.currentEvent?.type == .keyDown
+<span class="token-keyword">let</span> rows: <span class="token-type">IndexSet</span> =
+  <span class="token-keyword">if</span> isOpenedFromKeyboard || selectedRows.contains(clickedRow) {
+    selectedRows
+  } <span class="token-keyword">else if</span> clickedRow &gt;= <span class="token-number">0</span> {
+    [clickedRow]
+  } <span class="token-keyword">else</span> {
+    []
+  }
+menu.removeAllItems()
+update(menu, rows.compactMap(itemIdentifier))</code></pre>
+      <p>键盘那个判断留给没验证过的 macOS 15；在 26 和 27 上，只看 <code>clickedRow</code> 就已经得到选区。</p>
+    </div>
+  </details>
+  <details>
+    <summary>焦点</summary>
+    <div class="details-body">
+      <ul>
+        <li>对视图观察 <code>\.window?.firstResponder</code>，记住上一次是否有焦点。由无到有写入匹配的值；由有到无、且绑定仍是这个值时，写回 <code>nil</code>。</li>
+        <li>发现换了窗口、绑定正等着这个视图时，下一轮主队列再调用 <code>makeFirstResponder(_:)</code>，不在 AppKit 搬动视图的中途改焦点。</li>
+        <li><code>self</code> 是 <code>NSTextField</code> 时，「有没有焦点」仍由字段编辑器的通知得知，KVO 只用来发现换了窗口。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <p><strong>源码兼容</strong>：纯新增，除一处换了声明位置。<code>bind(focus:…)</code> 从 <code>NSTextField</code> 的扩展移到 <code>NSView</code> 的扩展，<code>textField.bind(focus:…)</code> 的写法照旧能编；只有用方法引用写出全名的代码需要改，11 个下游项目里没有。</p>
+  <p>行为上有两处变化：</p>
+  <ul>
+    <li>文本框绑定焦点时还不在窗口里、模型又已经要求它有焦点的，进窗口后会得到焦点；以前不会。</li>
+    <li>macOS 14 到 26 上，库接管过的表格、路径控件、浏览器，App 先设好的 <code>doubleAction</code> 会恢复触发。</li>
+  </ul>
+  <p><strong>下游</strong>：不改也能继续用，改用新接口要等 fork 发布下一个版本。与上游共用的三个库不动。</p>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <details>
+    <summary>1. 数值补缺</summary>
+    <div class="details-body"><ul>
+      <li>滑块与 <code>Double</code> 双向同步</li>
+      <li>步进器与 <code>Int</code> 双向同步</li>
+      <li>同一个控件换一种数值类型重新绑定后，旧的绑定不再写回</li>
+      <li>进度闭包返回数值时，进度条显示它并退出不确定状态</li>
+      <li>进度闭包返回 <code>nil</code> 时，进度条切到不确定状态并播放动画</li>
+      <li>同时绑定了 <code>isAnimated</code> 时，进度绑定不改动画开关</li>
+      <li>闭包读到的模型变化后，进度条跟着变；<code>unbindValue()</code> 之后不再变</li>
+    </ul></div>
+  </details>
+  <details>
+    <summary>2. 菜单项的单选勾号</summary>
+    <div class="details-body"><ul>
+      <li>只有等于绑定值的那一项打勾</li>
+      <li>选中另一项写入它的值，勾号移过去</li>
+      <li>选中已经打勾的项，值不变</li>
+      <li>绑定可选值时，用 <code>nil</code> 作为一项的值也能打勾</li>
+    </ul></div>
+  </details>
+  <details>
+    <summary>3. 手势识别器</summary>
+    <div class="details-body"><ul>
+      <li>识别器触发时运行闭包，并交出它自己</li>
+      <li>App 先设好的 target 与 action 照常触发，且只触发一次</li>
+      <li>移除闭包后不再运行</li>
+    </ul></div>
+  </details>
+  <details>
+    <summary>4. 双击，连同现有 bug 的修复</summary>
+    <div class="details-body"><ul>
+      <li>macOS 26 上，App 设了 <code>doubleAction</code> 的表格加了闭包动作后，双击仍然触发它（先在虚拟机里看到失败，再修）</li>
+      <li>路径控件绑定 <code>url</code> 之后，App 的 <code>doubleAction</code> 仍然触发</li>
+      <li>双击一行，闭包收到这一行，或它的条目</li>
+      <li>双击表头或空白处，闭包不运行，App 的 <code>doubleAction</code> 照常触发</li>
+      <li>App 的 <code>action</code> 在加了双击闭包之后仍然触发，且只触发一次</li>
+      <li><code>addAction</code> 的闭包在加了双击闭包之后，每次动作仍只运行一次</li>
+      <li>移除双击闭包后不再运行</li>
+    </ul></div>
+  </details>
+  <details>
+    <summary>5. 多选</summary>
+    <div class="details-body"><ul>
+      <li>表格的多个选中行与集合双向同步</li>
+      <li>绑定自己选行时不写回</li>
+      <li>选中的行被移除后，它的标识从集合里移走，其余的留下</li>
+      <li>大纲折叠父项后，被隐藏的选中项从集合里移走</li>
+      <li>还没有行的标识留在集合里，行出现后选上</li>
+      <li>用户在等待期间改了选区，以用户的选区为准</li>
+      <li>单选绑定现有的测试全部照旧通过</li>
+      <li>AppKitPlus 的表格与大纲数据源各通过一遍双向同步</li>
+    </ul></div>
+  </details>
+  <details>
+    <summary>6. 右键菜单</summary>
+    <div class="details-body"><ul>
+      <li>点在选区内的行上，闭包按行的顺序收到整个选区</li>
+      <li>点在选区外的行上，闭包只收到那一行，选区不变</li>
+      <li>点在空白处，闭包收到空数组</li>
+      <li>每次打开前菜单都是空的，上一次的菜单项不残留</li>
+      <li>移除后表格没有菜单；App 后来换上的菜单不受影响</li>
+      <li>表格释放后，菜单与闭包一起释放</li>
+    </ul></div>
+  </details>
+  <details>
+    <summary>7. 焦点</summary>
+    <div class="details-body"><ul>
+      <li>表格、文本视图、自定义视图得到焦点时写入对应的值，失去时写回 <code>nil</code></li>
+      <li>焦点从一个绑定的视图移到另一个，模型最后是后者的值</li>
+      <li>模型改成某个视图的值，焦点移过去；改成 <code>nil</code>，焦点离开</li>
+      <li>模型先要求焦点、视图后进窗口，进窗口后得到焦点，文本框也一样</li>
+      <li>视图移出窗口写回 <code>nil</code></li>
+      <li>窗口先于视图释放时不崩溃</li>
+      <li>文本框现有的焦点测试全部照旧通过</li>
+    </ul></div>
+  </details>
+  <details>
+    <summary>8. 示例、文档与 skill</summary>
+    <div class="details-body"><ul>
+      <li>CaseStudies 的 macOS 版编译通过，四个页面出现原型图里的内容</li>
+      <li>生成 DocC 没有新的警告</li>
+      <li>默认 trait 与打开 <code>AppKitPlus</code> trait 各跑一遍 AppKit 的全部测试</li>
+    </ul></div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+  <details>
+    <summary>现有机制与先例</summary>
+    <div class="details-body">
+      <ul>
+        <li>控件的绑定经 <code>establishBinding</code> 把 target/action、KVO（键值观察）和 <code>observe</code> 接起来。</li>
+        <li>闭包动作与绑定共用 <code>TargetActionProxy</code>：macOS 27 上登记成附加 target，27 以下接管控件的 <code>target</code> / <code>action</code> 再转发。</li>
+        <li>文本框的焦点靠字段编辑器的通知得知。字段编辑器指整个窗口共用、替文本框接收输入的那个文本视图。</li>
+        <li>RxAppKit 里采用的：双击事件、菜单项单选勾号、手势识别器、步进器整数值、进度值。</li>
+        <li>SwiftUI 的先例：<code>contextMenu(forSelectionType:menu:primaryAction:)</code>、<code>focused(_:equals:)</code>、<code>ProgressView(value:total:)</code>。</li>
+        <li>AppKitPlus 的公开接口里没有右键菜单、双击或焦点绑定，不重复。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>小实验（macOS 27.2.1 本机与 macOS 26.6.2 虚拟机，结论一致）</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>问题</th><th>结论</th></tr></thead>
+        <tbody>
+          <tr><td>不占用 App 的 target，能不能得知表格被双击</td><td>设了 <code>doubleAction</code> 时，第一下发 <code>action</code>，第二下发 <code>doubleAction</code>；没设时两下都发 <code>action</code>。点表头、空白处也发，这时 <code>clickedRow</code> 是 -1。27 的控件事件里没有代表双击的</td></tr>
+          <tr><td>把 <code>doubleAction</code> 指向挂在 <code>NSObject</code> 上的方法行不行</td><td>不行：target 是不继承 <code>NSObject</code> 的 Swift 类时，双击直接崩溃</td></tr>
+          <tr><td>现在的接管会不会丢掉 App 的双击</td><td>会：双击静默失效，不报错。只影响 macOS 14 到 26</td></tr>
+          <tr><td>右键菜单怎么知道针对哪几行</td><td>在 <code>menuNeedsUpdate</code> 里读 <code>clickedRow</code> 就够。没验证的：macOS 15 上从键盘唤出时的取值</td></tr>
+          <tr><td>任意视图的焦点能不能观察</td><td>能：观察 <code>\.window?.firstResponder</code>，移入、移出、进窗口、出窗口都会通知</td></tr>
+          <tr><td>diffable 数据源会不会反过来持有表格</td><td><code>NSTableViewDiffableDataSource</code> 不会，直接传它的查找方法不会循环引用</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li>由状态打开和关闭独立窗口：另起一份提案，排在本提案之后。</li>
+    <li>下游 App 改用新接口：等 fork 发版后逐个项目做，每个项目先列清单。</li>
+    <li>macOS 15 上从键盘唤出右键菜单：没有这个系统的环境，代码里留了判断，没有实测。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>9 条，最近一条：用户批准</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-25</td><td>Created as Draft</td><td>用户要给 AppKitNavigation 多加几种绑定和功能，以 RxAppKit 为参考；对照 RxAppKit 与 11 个下游项目后，按手写最多的排出七类</td></tr>
+          <tr><td class="numeric">2026-12-25</td><td>可选工序：用了做小实验，没用独立方案对比、带验收</td><td>用户选定。新绑定沿用现有写法，设计分歧不大；每种绑定先写测试，测试通过即验收</td></tr>
+          <tr><td class="numeric">2026-12-25</td><td>七类放在一份提案里全做；由状态打开独立窗口另起提案</td><td>用户选定。每类都能独立成步；独立窗口要另定持有与恢复的规则</td></tr>
+          <tr><td class="numeric">2026-12-25</td><td>双击沿用接管 target 再转发的做法</td><td>否了「把 <code>doubleAction</code> 指向挂在 <code>NSObject</code> 上的方法」：会崩溃。也否了「在 27 上看 <code>primaryActionTriggered</code> 的点击次数」：要依赖 <code>currentEvent</code>，而 Apple 不保证它是触发动作的那个事件</td></tr>
+          <tr><td class="numeric">2026-12-25</td><td>顺带修复库接管控件后 App 的 <code>doubleAction</code> 失效</td><td>小实验里发现，影响 macOS 14 到 26；修法与双击功能是同一段代码</td></tr>
+          <tr><td class="numeric">2026-12-25</td><td>多选以表格为准，看不见的行不留在集合里</td><td>与单选绑定写回 <code>nil</code> 的规则一致，避免对看不见的条目执行删除之类的命令。没有照集合视图的做法：集合视图从不报告这类变化，只能把标识留下</td></tr>
+          <tr><td class="numeric">2026-12-25</td><td>进度条收闭包，不收 <code>UIBinding</code></td><td>进度是单向的，MacKedUpdater 里就是只读属性，做不成 <code>UIBinding</code></td></tr>
+          <tr><td class="numeric">2026-12-25</td><td>单选勾号做在菜单项上，不做整个菜单的选项生成</td><td>一个菜单里常有几组选项和别的命令，做在单项上才能自由组合；选项随模型变化的菜单目前没有用例</td></tr>
+          <tr><td class="numeric">2026-12-25</td><td>Accepted</td><td>用户批准，开始实现。可选工序：步骤 3 至 7 几步同时做，其余步骤在当前会话里做，不带验收</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
