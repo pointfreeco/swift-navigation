@@ -55,6 +55,7 @@
 - **小实验：diffable 数据源会不会反过来持有表格** —— 结论：`NSTableViewDiffableDataSource` 不会，所以把 `dataSource.itemIdentifier(forRow:)` 直接传给绑定不会循环引用。证据：只留数据源时，表格已经释放。
 - **小实验：表格没设过 `doubleAction` 时，读它得到什么** —— 结论：表格、大纲、浏览器返回的是 `action`，路径控件返回 `nil`，两个系统一致。所以判断「App 有没有自己的双击动作」要拿它和 `action` 比，而且要在换掉 `action` 之前比。
 - **小实验：表格更新快照后选区怎样变** —— 结论：`apply(_:animatingDifferences: false)` 会把 AppKit 自带 diffable 数据源的表格选区整个清空，哪怕行一个没变，而且不发通知、不触发 KVO；带动画时选区跟着条目走，选中的行被删掉会发通知。0004 里「应用快照时表格自己会让选中跟着条目走」只对带动画的成立。
+- **小实验：按住鼠标期间表格与 run loop 是什么状态** —— 结论：macOS 26 在按下时就改了选区，两个系统在拖选途中也逐行改，但都要到松开才发通知；从按下到松开，两个系统的 run loop 都处在事件跟踪模式。
 - 以上实验都是一次性小程序，没有进仓库、没有分支。
 
 ## 提议方案
@@ -141,6 +142,7 @@
 | `Tests/AppKitNavigationTests/TargetActionTests.swift` | 修改 | App 的 `doubleAction` 不丢的回归测试（XCTest，拷进虚拟机也能跑） | bug 只在 26 及以下出现 | 4 |
 | `Tests/AppKitNavigationTests/TableDoubleActionTests.swift` | 新增 | 双击闭包的测试 | 覆盖步骤 4 | 4 |
 | `Tests/AppKitNavigationTests/TableSelectionBindingTests.swift`、`AppKitPlusDataSourceBindingTests.swift` | 修改 | 多选的测试 | 覆盖步骤 5 | 5 |
+| `Tests/AppKitNavigationTests/TableSelectionTrackingTests.swift` | 新增 | 按住鼠标与手势期间不改动选区的测试 | 覆盖步骤 5 | 5 |
 | `Tests/AppKitNavigationTests/TableContextMenuTests.swift` | 新增 | 右键菜单的测试 | 覆盖步骤 6 | 6 |
 | `Tests/AppKitNavigationTests/OffMainThreadCancellationTests.swift` | 修改 | 加右键菜单与焦点两种绑定 | 它们的 token 也可能在后台线程取消 | 6、7 |
 | `Tests/AppKitNavigationTests/ViewFocusTests.swift` | 新增 | 表格、文本视图、自定义视图的焦点测试 | 覆盖步骤 7 | 7 |
@@ -380,7 +382,7 @@ extension NSPathControl: DoubleActionSending {}
 extension NSBrowser: DoubleActionSending {}
 ```
 
-- `doubleAction` 与 `action` 相同时，当作 App 没有自己的双击动作；这个比较在换掉 `action` 之前做。
+- 先换掉 `action` 再读 `doubleAction`：跟着变的，说明 App 没有自己的双击动作；没变的就是 App 显式设的，哪怕它原来和 `action` 相同。
 - 27 以下，`init(owner:)` 接管 `target` / `action` 时，若控件是 `DoubleActionSending` 且有自己的双击动作，记下它并换成 `invokeDoubleAction(_:)`。原来没有就保持没有，第二下点击继续发 `action`，与现在一样。
 - `addDoubleAction(on:)`：还没接管 target 就先接管，再确保 `doubleAction` 指向 `invokeDoubleAction(_:)`。27 上接管后，原来的 `action` 换成只做转发的 `forwardAction(_:)`：闭包动作和绑定在 27 上已经由 `primaryActionTriggered` 触发，不能再跑一次。原来没有 `action` 就不设。
 - 代理弱引用原来的 target，与 AppKit 自己一致。target 多半是持有表格的视图控制器，强引用会让它、表格和代理互相留住。
@@ -392,8 +394,9 @@ extension NSBrowser: DoubleActionSending {}
 `RowSelectionSynchronizer` 是私有类，单选与多选共用：单选把可选值读成至多一个元素的集合，写回时取 `selectedRow`（表格允许多选时它是最后选中的那一行，与以前相同）。它记着上次与绑定一致时选中了哪些标识、哪些行。
 
 - **模型变化**：找到每个标识的行，一次 `selectRowIndexes` 选上，期间挡住回声。查到的行号超出表格当前行数的，当作还没有行，因为模型可能比表格先更新。
-- **选中变化的通知**：写回当前选中各行的标识。变化只是因为有行被删时（剩下的正好是原来选中、现在还有行的那些），还在等行的标识继续留着；否则以用户的选区为准。
-- **每轮 run loop 空闲前检查一次**：选区与记下的不同，就是被悄悄清空了，移走已经没有行的标识（只对多选），再重新选上；还有标识没有行时，看有没有哪个出现了行。检查排在画面提交之前，选区不会闪一下。平时只比较一次索引集合，与弹出期间每轮检查的现有取舍相同（见已裁决清单）。
+- **失去行的标识**：原来选中、现在查不到行的，多选时从集合移走；从没有过行的，继续等。
+- **选中变化的通知**：写回当前选中各行的标识。变化只是因为有行没了时（剩下的正好是原来选中、现在还有行的那些），还在等行的标识继续留着；模型这时已经换了新值、绑定还没来得及应用的，不写回，免得旧选区的消失盖掉新选择。
+- **每轮 run loop 空闲前检查一次**：选区从有变空、又没有通知，就是被悄悄清空了，重新选上；还有标识没有行时，看有没有哪个出现了行。用户正按着鼠标或做手势时不检查：表格这时已经改了选区、还没通知，不能当成被清空。检查排在画面提交之前，选区不会闪一下。平时只比较一次索引集合，与弹出期间每轮检查的现有取舍相同（见已裁决清单）。
 
 ### 右键菜单
 
@@ -460,6 +463,7 @@ private var rowsForContextMenu: IndexSet {
    - 行为：移除闭包后不再运行
 4. **双击** —— `TargetActionProxy.swift`、`NSTableViewDoubleAction.swift` 与测试
    - 行为：macOS 26 上，App 设了 `doubleAction` 的表格加了闭包动作后，双击仍然触发它（先在虚拟机里看到失败，再修）
+   - 行为：`doubleAction` 与 `action` 设成同一个方法时，双击也照常触发
    - 行为：路径控件绑定 `url` 之后，App 的 `doubleAction` 仍然触发
    - 行为：双击一行，闭包收到这一行，或它的条目
    - 行为：双击表头或空白处，闭包不运行，App 的 `doubleAction` 照常触发
@@ -472,6 +476,8 @@ private var rowsForContextMenu: IndexSet {
    - 行为：绑定自己选行时不写回
    - 行为：选中的行被移除后，它的标识从集合里移走，其余的留下，快照带不带动画都一样
    - 行为：不带动画的快照之后，还在的选中行恢复选中，单选也一样
+   - 行为：按住鼠标点击或拖选期间，绑定不改动选区
+   - 行为：模型刚选了新条目、旧的选中行就消失时，新选择保留
    - 行为：大纲折叠父项后，被隐藏的选中项从集合里移走
    - 行为：还没有行的标识留在集合里，行出现后选上
    - 行为：用户在等待期间改了选区，以用户的选区为准
