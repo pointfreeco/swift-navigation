@@ -70,7 +70,7 @@ class EnumControlsViewController: XiblessViewController<NSView>, AppKitCaseStudy
       case .inStock:
         if let quantity = $status.inStock {
           quantityLabel.stringValue = quantity.wrappedValue.description
-          quantityStepper.bind(value: quantity.asDouble)
+          quantityStepper.bind(value: quantity)
         }
 
       case .outOfStock:
@@ -85,13 +85,6 @@ class EnumControlsViewController: XiblessViewController<NSView>, AppKitCaseStudy
 @available(macOS 14.0, *)
 #Preview {
   EnumControlsViewController()
-}
-
-extension Int {
-  fileprivate var asDouble: Double {
-    get { Double(self) }
-    set { self = Int(newValue) }
-  }
 }
 
 #endif

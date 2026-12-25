@@ -5,17 +5,22 @@ import AppKitNavigation
 class TableSelectionViewController: XiblessViewController<NSView>, AppKitCaseStudy {
   let caseStudyTitle = "Table, outline and collection selection"
   let readMe = """
-  A table or an outline binds its selected row to the identifier of the selected item, and an \
-  outline binds the items it has expanded to a set of identifiers. The model holds identifiers \
-  rather than rows, so it does not have to know how the rows are laid out.
+  A table or an outline binds its selected row to the identifier of the selected item, or all its \
+  selected rows to a set of identifiers, and an outline binds the items it has expanded to a set. \
+  The model holds identifiers rather than rows, so it does not have to know how the rows are laid \
+  out.
 
   The table uses a diffable data source, which the binding asks for rows directly. The outline \
   uses a data source of its own and gives the binding its row lookups. The buttons change the \
-  model; clicking in the table or the outline changes it too.
+  model; clicking in the table or the outline changes it too. Double-click a planet to open it, \
+  or right-click one: the menu is for the whole selection if the planet is part of it, and for that \
+  planet alone otherwise.
 
   A collection view binds the items it has selected to a set of identifiers. Click, ⌘-click, \
   drag across the colors or choose Select All, and the model follows.
   """
+  private static let planets = ["Mercury", "Venus", "Earth", "Mars", "Jupiter"]
+
   @UIBindable var model = Model()
   private let tableView = NSTableView()
   private let outlineView = NSOutlineView()
@@ -38,10 +43,31 @@ class TableSelectionViewController: XiblessViewController<NSView>, AppKitCaseStu
     }
     var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
     snapshot.appendSections([0])
-    snapshot.appendItems(["Mercury", "Venus", "Earth", "Mars", "Jupiter"])
+    snapshot.appendItems(Self.planets)
     tableDataSource.apply(snapshot, animatingDifferences: false)
     self.tableDataSource = tableDataSource
-    tableView.bind(selection: $model.selectedPlanet, dataSource: tableDataSource)
+    tableView.allowsMultipleSelection = true
+    tableView.bind(selection: $model.selectedPlanets, dataSource: tableDataSource)
+    tableView.addDoubleAction(
+      itemIdentifier: { [weak tableDataSource] row in tableDataSource?.itemIdentifier(forRow: row) }
+    ) { [unowned self] planet in
+      model.lastOpenedPlanets = [planet]
+    }
+    tableView.contextMenu(
+      itemIdentifier: { [weak tableDataSource] row in tableDataSource?.itemIdentifier(forRow: row) }
+    ) { [unowned self] menu, planets in
+      guard !planets.isEmpty else { return }
+      let openItem = NSMenuItem(
+        title: planets.count == 1 ? "Open \(planets[0])" : "Open \(planets.count) Planets",
+        action: nil,
+        keyEquivalent: ""
+      )
+      openItem.addAction { [unowned self] _ in model.lastOpenedPlanets = planets }
+      menu.addItem(openItem)
+      let deselectItem = NSMenuItem(title: "Deselect", action: nil, keyEquivalent: "")
+      deselectItem.addAction { [unowned self] _ in model.selectedPlanets.subtract(planets) }
+      menu.addItem(deselectItem)
+    }
 
     // MARK: Outline
 
@@ -101,7 +127,8 @@ class TableSelectionViewController: XiblessViewController<NSView>, AppKitCaseStu
     collectionScrollView.drawsBackground = false
     collectionScrollView.heightAnchor.constraint(equalToConstant: 64).isActive = true
 
-    let planetLabel = makeValueLabel()
+    let planetsLabel = makeValueLabel()
+    let lastOpenedLabel = makeValueLabel()
     let pantryItemLabel = makeValueLabel()
     let expandedGroupsLabel = makeValueLabel()
     let colorsLabel = makeValueLabel()
@@ -110,21 +137,22 @@ class TableSelectionViewController: XiblessViewController<NSView>, AppKitCaseStu
       [
         FormSection(
           "Table",
-          footer: "The table binds its selected row to the name of the planet in it.",
+          footer: "The table binds its selected rows to the names of the planets in them.",
           rows: [
             FormRow(content: Self.scrollView(containing: tableView, height: 150), insets: NSEdgeInsets(top: 6, left: 0, bottom: 6, right: 0)),
             FormRow(
               "Selection",
               accessories: [
-                planetLabel,
-                makeButton("Select Mars") { [weak self] in
-                  self?.model.selectedPlanet = "Mars"
+                planetsLabel,
+                makeButton("Select the Inner Planets") { [weak self] in
+                  self?.model.selectedPlanets = ["Mercury", "Venus", "Earth", "Mars"]
                 },
                 makeButton("Clear") { [weak self] in
-                  self?.model.selectedPlanet = nil
+                  self?.model.selectedPlanets = []
                 },
               ]
             ),
+            FormRow("Last opened", accessories: [lastOpenedLabel]),
           ]
         ),
         FormSection(
@@ -181,7 +209,11 @@ class TableSelectionViewController: XiblessViewController<NSView>, AppKitCaseStu
     )
 
     observe { [unowned self] in
-      planetLabel.stringValue = model.selectedPlanet ?? "None"
+      planetsLabel.stringValue =
+        model.selectedPlanets.isEmpty
+        ? "None" : Self.planets.filter(model.selectedPlanets.contains).joined(separator: ", ")
+      lastOpenedLabel.stringValue =
+        model.lastOpenedPlanets.isEmpty ? "None" : model.lastOpenedPlanets.joined(separator: ", ")
       pantryItemLabel.stringValue = model.selectedPantryItem ?? "None"
       expandedGroupsLabel.stringValue =
         model.expandedPantryGroups.isEmpty ? "None" : model.expandedPantryGroups.sorted().joined(separator: ", ")
@@ -207,7 +239,8 @@ class TableSelectionViewController: XiblessViewController<NSView>, AppKitCaseStu
 
   @Observable
   class Model {
-    var selectedPlanet: String?
+    var selectedPlanets: Set<String> = []
+    var lastOpenedPlanets: [String] = []
     var selectedPantryItem: String?
     var expandedPantryGroups: Set<String> = ["Vegetables"]
     var selectedColors: Set<String> = ["Blue"]
