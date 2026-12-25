@@ -10,6 +10,16 @@ protocol DoubleActionSending: NSControl {
   var doubleAction: Selector? { get set }
 }
 
+extension DoubleActionSending {
+  /// The double action the control was given, or `nil` if it has none of its own.
+  ///
+  /// A table or a browser without one reports its action instead, which is also what it sends for
+  /// the second click.
+  fileprivate var ownDoubleAction: Selector? {
+    doubleAction == action ? nil : doubleAction
+  }
+}
+
 extension NSTableView: DoubleActionSending {}
 extension NSPathControl: DoubleActionSending {}
 extension NSBrowser: DoubleActionSending {}
@@ -43,6 +53,7 @@ class TargetActionProxy: NSObject {
 
   private var originAction: Selector?
 
+  /// The double action the control had of its own, once it has been taken over.
   private var originDoubleAction: Selector?
 
   /// Whether this proxy registered itself as an *additional* target to run its closures, rather
@@ -78,13 +89,11 @@ class TargetActionProxy: NSObject {
       //     OS version, so text fields need nothing more.
       control.addTarget(self, action: #selector(invokeAction(_:)), for: [.primaryActionTriggered])
     } else {
-      takeOverTargetAction(of: owner)
-      // NB: The double action goes to the same target, which is this proxy from now on. A control
-      //     without one is left without: it sends its action for the second click too, and would
-      //     stop doing so if it had a double action.
-      if let control = owner as? any DoubleActionSending, control.doubleAction != nil {
+      // NB: The double action goes to the same target, which is this proxy from now on.
+      if let control = owner as? any DoubleActionSending, control.ownDoubleAction != nil {
         takeOverDoubleAction(of: control)
       }
+      takeOverTargetAction(of: owner)
     }
 
     if let textField = owner as? NSTextField {
@@ -132,9 +141,12 @@ class TargetActionProxy: NSObject {
     }
   }
 
+  /// Makes the control send its double action to this proxy, and remembers the one it had. Has to
+  /// come before ``takeOverTargetAction(of:)``: whether the control has a double action of its own
+  /// shows only next to its original action.
   private func takeOverDoubleAction(of control: some DoubleActionSending) {
     guard control.doubleAction != #selector(invokeDoubleAction(_:)) else { return }
-    originDoubleAction = control.doubleAction
+    originDoubleAction = control.ownDoubleAction
     control.doubleAction = #selector(invokeDoubleAction(_:))
   }
 
@@ -161,7 +173,15 @@ class TargetActionProxy: NSObject {
   }
 
   @objc func invokeDoubleAction(_ sender: Any?) {
-    forward(originDoubleAction, from: sender)
+    if originDoubleAction != nil {
+      forward(originDoubleAction, from: sender)
+    } else if registersAsAdditionalTarget {
+      // NB: A control without a double action sends its action for the second click too. It only
+      //     has one now because it was taken over, so the second click still does what it did.
+      forwardAction(sender)
+    } else {
+      invokeAction(sender)
+    }
     doubleActions.forEach { $0.invoke(sender) }
   }
 
@@ -196,33 +216,19 @@ class TargetActionProxy: NSObject {
   func addDoubleAction(
     on control: some DoubleActionSending, _ actionClosure: @escaping ActionClosure
   ) -> ActionIdentifier {
-    takeOverTargetAction(of: control)
     takeOverDoubleAction(of: control)
+    takeOverTargetAction(of: control)
     let doubleAction = Action(closure: actionClosure)
     doubleActions.append(doubleAction)
     return doubleAction.id
   }
 
-  func removeDoubleAction(for id: ActionIdentifier, on control: some DoubleActionSending) {
+  func removeDoubleAction(for id: ActionIdentifier) {
     doubleActions.removeAll { $0.id == id }
-    removeUnusedDoubleAction(of: control)
   }
 
-  func removeAllDoubleActions(on control: some DoubleActionSending) {
+  func removeAllDoubleActions() {
     doubleActions.removeAll()
-    removeUnusedDoubleAction(of: control)
-  }
-
-  /// Leaves the control without a double action again when it had none and no closure needs one.
-  private func removeUnusedDoubleAction(of control: some DoubleActionSending) {
-    // NB: A control with a double action does not send its action for the second click, so one
-    //     that does nothing would swallow that click.
-    guard
-      doubleActions.isEmpty,
-      originDoubleAction == nil,
-      control.doubleAction == #selector(invokeDoubleAction(_:))
-    else { return }
-    control.doubleAction = nil
   }
 
   @discardableResult

@@ -199,20 +199,39 @@
       #expect(recipient.doubleActionCount == 1)
     }
 
-    /// A table with a double action does not send its action for the second click, so a leftover
-    /// one would swallow that click.
-    @Test("a table without its own double action sends its action for both clicks again")
-    func removingTheLastClosureRestoresTheSecondClick() {
+    // MARK: - Tables without a double action
+
+    /// A table without a double action sends its action for both clicks, and reports the action
+    /// when asked for its double action.
+    @Test(
+      "a table without a double action keeps sending its action for both clicks",
+      arguments: [false, true]
+    )
+    func actionKeepsFiringForBothClicks(removesTheClosure: Bool) {
       let recipient = ActionRecipient()
       let tableView = ClickSimulatingTableView()
       tableView.target = recipient
       tableView.action = #selector(ActionRecipient.receiveAction(_:))
       let id = tableView.addDoubleAction { _ in }
+      if removesTheClosure {
+        tableView.removeDoubleAction(for: id)
+      }
 
-      tableView.removeDoubleAction(for: id)
       tableView.simulateDoubleClick(onRow: 1)
 
       #expect(recipient.actionCount == 2)
+    }
+
+    @Test("a closure action keeps running for both clicks of a table without a double action")
+    func closureActionKeepsRunningForBothClicks() {
+      let tableView = ClickSimulatingTableView()
+      var closureCallCount = 0
+      tableView.addAction { _ in closureCallCount += 1 }
+      tableView.addDoubleAction { _ in }
+
+      tableView.simulateDoubleClick(onRow: 1)
+
+      #expect(closureCallCount == 2)
     }
 
     // MARK: - Helpers
@@ -243,7 +262,7 @@
   ///
   /// Measured on macOS 26.6 and 27.2: the first click of a double click sends the action, and the
   /// second one the double action, or the action again if the table has no double action.
-  private final class ClickSimulatingTableView: NSTableView {
+  private final class ClickSimulatingTableView: NSTableView, @unchecked Sendable {
     private var simulatedClickedRow = -1
 
     // NB: Only a real click sets the table's own value.

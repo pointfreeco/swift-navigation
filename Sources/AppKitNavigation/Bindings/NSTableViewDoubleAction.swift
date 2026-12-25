@@ -13,19 +13,13 @@ extension NSTableView {
     /// The closure does not run for double clicks on the table's header or on the empty space
     /// around its rows. Outline views inherit this method.
     ///
-    /// The table's own `action` and `doubleAction`, if it has them, keep being sent to its
-    /// `target`, for the header and empty space too. The `doubleAction` is sent before the closures
-    /// run.
+    /// Everything the table did for a double click before goes on, for the header and empty space
+    /// too: it sends its `action` for the first click, and its `doubleAction` for the second one,
+    /// or its `action` again if it has no `doubleAction`. The closures run after that.
     ///
     /// > Important: Set the table's `target`, `action` and `doubleAction` before you add the first
     /// > closure. Adding it takes them over, so setting them afterwards replaces the closures, or
     /// > sends the table's actions to the wrong target.
-    ///
-    /// A table that has a double action sends it for the second click *instead of* its `action`;
-    /// without one it sends its `action` for both clicks. So once you add a closure here, the
-    /// table's `action` is sent only for the first click of a double click. Closures added with
-    /// ``TargetActionProtocol/addAction(_:)`` run only for the first click too, except from
-    /// macOS 27 on, where they run for both.
     ///
     /// - Parameter action: A closure that is called with the row the user double-clicked.
     /// - Returns: An identifier to remove the closure with, using
@@ -76,19 +70,18 @@ extension NSTableView {
     /// Removes a closure added with ``AppKit/NSTableView/addDoubleAction(_:)`` or
     /// ``AppKit/NSTableView/addDoubleAction(itemIdentifier:_:)``.
     ///
-    /// The table's own `doubleAction` keeps being sent. A table that had none sends its `action`
-    /// for both clicks of a double click again, once its last closure is removed.
+    /// The table's own `action` and `doubleAction` keep being sent.
     ///
     /// - Parameter id: The identifier that was returned when the closure was added.
     public func removeDoubleAction(for id: UUID) {
-        actionProxy?.removeDoubleAction(for: id, on: self)
+        actionProxy?.removeDoubleAction(for: id)
     }
 
     /// Removes every closure added with ``AppKit/NSTableView/addDoubleAction(_:)`` or
     /// ``AppKit/NSTableView/addDoubleAction(itemIdentifier:_:)``, as
     /// ``AppKit/NSTableView/removeDoubleAction(for:)`` does for one.
     public func removeAllDoubleActions() {
-        actionProxy?.removeAllDoubleActions(on: self)
+        actionProxy?.removeAllDoubleActions()
     }
 }
 #endif

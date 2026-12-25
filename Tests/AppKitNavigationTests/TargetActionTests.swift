@@ -102,6 +102,23 @@
       XCTAssertEqual(recipient.callCount, 1)
     }
 
+    /// A table without a double action reports its action as its double action, and sends it for
+    /// the second click. The proxy must not take that for a double action of the app's.
+    @MainActor
+    func testTableViewWithoutADoubleActionKeepsSendingItsActionForTheSecondClick() {
+      let recipient = ActionRecipient()
+      let tableView = NSTableView()
+      tableView.target = recipient
+      tableView.action = #selector(ActionRecipient.recordAction(_:))
+      var closureCallCount = 0
+
+      tableView.addAction { _ in closureCallCount += 1 }
+      tableView.sendAction(tableView.doubleAction, to: tableView.target)
+
+      XCTAssertEqual(recipient.callCount, 1)
+      XCTAssertEqual(closureCallCount, 1)
+    }
+
     @MainActor
     func testPathControlDoubleActionKeepsFiringAlongsideURLBinding() {
       let recipient = ActionRecipient()
