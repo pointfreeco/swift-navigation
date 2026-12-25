@@ -63,6 +63,50 @@
       #expect(form.focusedField == nil)
     }
 
+    @Test("a field the binding already names gets focus once it is in a window")
+    func fieldGetsFocusOnceInAWindow() async {
+      let form = Form()
+      let nicknameField = NSTextField(string: "")
+      @UIBinding var focus: Field? = .name
+      nicknameField.bind(focus: $focus, equals: .name)
+
+      form.window.contentView?.addSubview(nicknameField)
+      await runMainQueue()
+
+      #expect(form.focusedField === nicknameField)
+      #expect(focus == .name)
+    }
+
+    @Test("a focused field that leaves its window writes nil back")
+    func leavingTheWindowWritesNilBack() throws {
+      let form = Form()
+      @UIBinding var focus: Field? = nil
+      form.nameField.bind(focus: $focus, equals: .name)
+      form.window.makeFirstResponder(form.nameField)
+      try #require(focus == .name, "The field never reported gaining focus")
+
+      form.nameField.removeFromSuperview()
+
+      #expect(focus == nil)
+    }
+
+    @Test("unbinding a field's focus stops both writing back and following the binding")
+    func unbindingStopsBothDirections() async {
+      let form = Form()
+      @UIBinding var focus: Field? = nil
+      form.nameField.bind(focus: $focus, equals: .name)
+
+      form.nameField.unbindFocus()
+
+      form.window.makeFirstResponder(form.nameField)
+      #expect(focus == nil)
+
+      form.window.makeFirstResponder(form.emailField)
+      focus = .name
+      await runMainQueue()
+      #expect(form.focusedField === form.emailField)
+    }
+
     /// Two text fields in a window.
     @MainActor
     private struct Form {

@@ -145,80 +145,25 @@ extension NSTextField {
         }
     }
 
-    /// Modifies this text field by binding its focus state to the given state value.
+    /// Reports when the text field gains or loses focus, until the returned closure is called.
     ///
-    /// Use this modifier to cause the text field to receive focus whenever the the `binding` equals
-    /// the `value`. Typically, you create an enumeration of fields that may receive focus, bind an
-    /// instance of this enumeration, and assign its cases to focusable text fields.
+    /// ``AppKit/NSView/bind(focus:equals:)`` uses this for text fields: while one is being edited,
+    /// the window's first responder is the field editor, so observing the first responder does not
+    /// tell which field has focus.
     ///
-    /// The following example uses the cases of a `Field` enumeration to bind the focus state of two
-    /// text fields. A sign-in button validates the fields and sets the bound `focusedField` value to
-    /// any field that requires the user to correct a problem.
-    ///
-    /// ```swift
-    /// final class LoginViewController: NSViewController {
-    ///   enum Field {
-    ///     case usernameField
-    ///     case passwordField
-    ///   }
-    ///
-    ///   @UIBinding private var username = ""
-    ///   @UIBinding private var password = ""
-    ///   @UIBinding private var focusedField: Field?
-    ///
-    ///   // ...
-    ///
-    ///   override func viewDidLoad() {
-    ///     super.viewDidLoad()
-    ///
-    ///     let usernameTextField = NSTextField(text: $username)
-    ///     usernameTextField.bind(focus: $focusedField, equals: .usernameField)
-    ///
-    ///     let passwordTextField = NSSecureTextField(text: $password)
-    ///     passwordTextField.bind(focus: $focusedField, equals: .passwordField)
-    ///
-    ///     let signInButton = NSButton(title: "Sign In", target: nil, action: nil)
-    ///     signInButton.addAction { [weak self] _ in
-    ///       guard let self else { return }
-    ///       if username.isEmpty {
-    ///         focusedField = .usernameField
-    ///       } else if password.isEmpty {
-    ///         focusedField = .passwordField
-    ///       } else {
-    ///         handleLogin(username, password)
-    ///       }
-    ///     }
-    ///
-    ///     // ...
-    ///   }
-    /// }
-    /// ```
-    ///
-    /// To control focus using a Boolean, use the ``AppKit/NSTextField/bind(focus:)`` method instead.
-    ///
-    /// - Parameters:
-    ///   - focus: The state binding to register. When focus moves to the text field, the binding
-    ///     sets the bound value to the corresponding match value. If a caller sets the state value
-    ///     programmatically to the matching value, then focus moves to the text field. When focus
-    ///     leaves the text field, the binding sets the bound value to `nil`. If a caller sets the
-    ///     value to `nil`, the text field loses focus.
-    ///   - value: The value to match against when determining whether the binding should change.
-    /// - Returns: A cancel token.
-    @discardableResult
-    public func bind<Value: Hashable>(
-        focus: UIBinding<Value?>, equals value: Value
-    ) -> ObserveToken {
-        focusToken?.cancel()
+    /// - Parameter onFocusChange: Called when the text field has gained or lost focus. A gain may be
+    ///   reported more than once.
+    /// - Returns: A closure that stops the reports.
+    func observeEditingFocus(
+        _ onFocusChange: @escaping @MainActor (_ hasFocus: Bool) -> Void
+    ) -> @MainActor () -> Void {
         // NB: Gaining focus has no notification of its own. The begin-editing notification only
         //     arrives with the first change to the text, not when the field is clicked into or
         //     tabbed to. What does arrive at that moment is a selection change from the field
         //     editor, once it has been set up for this field: the field editor being first
         //     responder, with this field as its delegate, is what it means for the field to have
         //     focus. One field editor serves every field in a window, hence both checks.
-        //
-        //     Both subscriptions are captured unchecked by the token below; see
-        //     'bind(selection:)'.
-        nonisolated(unsafe) let focusGainedAction = NotificationCenter.default
+        let focusGainedAction = NotificationCenter.default
             .publisher(for: NSTextView.didChangeSelectionNotification)
             .sink { [weak self] notification in
                 MainActor._assumeIsolated {
@@ -226,104 +171,25 @@ extension NSTextField {
                         let self,
                         let fieldEditor = notification.object as? NSTextView,
                         fieldEditor.delegate === self,
-                        fieldEditor.window?.firstResponder === fieldEditor,
-                        focus.wrappedValue != value
+                        fieldEditor.window?.firstResponder === fieldEditor
                     else { return }
-                    focus.wrappedValue = value
+                    onFocusChange(true)
                 }
             }
 
         // NB: Unlike its begin counterpart, this is posted whenever focus leaves the field, edited
         //     or not.
-        nonisolated(unsafe) let editingDidEndAction = NotificationCenter.default.publisher(for: NSTextField.textDidEndEditingNotification, object: self).sink { _ in
-            guard focus.wrappedValue == value else { return }
-            focus.wrappedValue = nil
-        }
-
-        let innerToken = observe { [weak self] in
-            guard let self else { return }
-            switch (focus.wrappedValue, currentEditor() != nil) {
-            case (value, false):
-                // NB: The window hands out first-responder status; 'becomeFirstResponder()' only
-                //     asks whether the field accepts it and is not meant to be called directly.
-                window?.makeFirstResponder(self)
-            case (nil, true):
-                window?.makeFirstResponder(nil)
-            default:
-                break
+        let editingDidEndAction = NotificationCenter.default
+            .publisher(for: NSTextField.textDidEndEditingNotification, object: self)
+            .sink { _ in
+                MainActor._assumeIsolated { onFocusChange(false) }
             }
-        }
-        let outerToken = ObserveToken {
+
+        return {
             focusGainedAction.cancel()
             editingDidEndAction.cancel()
-            innerToken.cancel()
-        }
-        focusToken = outerToken
-        return outerToken
-    }
-
-    /// Binds this text field's focus state to the given Boolean state value.
-    ///
-    /// Use this method to cause the text field to receive focus whenever the the `condition` value
-    /// is `true`. You can use this method to observe the focus state of a text field, or
-    /// programmatically set and remove focus from the text field.
-    ///
-    /// In the following example, a single text field accepts a user's desired `username`. The text
-    /// field binds its focus state to the Boolean value `usernameFieldIsFocused`. A "Submit"
-    /// button's action verifies whether the name is available. If the name is unavailable, the
-    /// button sets `usernameFieldIsFocused` to `true`, which causes focus to return to the text
-    /// field, so the user can enter a different name.
-    ///
-    /// ```swift
-    /// final class SignUpViewController: NSViewController {
-    ///   @UIBinding private var username = ""
-    ///   @UIBinding private var usernameFieldIsFocused = false
-    ///
-    ///   // ...
-    ///
-    ///   override func viewDidLoad() {
-    ///     super.viewDidLoad()
-    ///
-    ///     let textField = NSTextField(text: $username)
-    ///     textField.bind(focus: $usernameFieldIsFocused)
-    ///
-    ///     let submitButton = NSButton(title: "Submit", target: nil, action: nil)
-    ///     submitButton.addAction { [weak self] _ in
-    ///       guard let self else { return }
-    ///       if !isUserNameAvailable(username: username) {
-    ///         usernameFieldIsFocused = true
-    ///       }
-    ///     }
-    ///
-    ///     // ...
-    ///   }
-    /// }
-    /// ```
-    ///
-    /// To control focus by matching a value, use the ``AppKit/NSTextField/bind(focus:equals:)``
-    /// method instead.
-    ///
-    /// - Parameter condition: The focus state to bind. When focus moves to the text field, the
-    ///   binding sets the bound value to `true`. If a caller sets the value to `true`
-    ///   programmatically, then focus moves to the text field. When focus leaves the text field,
-    ///   the binding sets the value to `false`. If a caller sets the value to `false`, the text
-    ///   field loses focus.
-    /// - Returns: A cancel token.
-    @discardableResult
-    public func bind(focus condition: UIBinding<Bool>) -> ObserveToken {
-        bind(focus: condition.toOptionalUnit, equals: Bool.Unit())
-    }
-
-    private var focusToken: ObserveToken? {
-        get { objc_getAssociatedObject(self, Self.focusTokenKey) as? ObserveToken }
-        set {
-            objc_setAssociatedObject(
-                self, Self.focusTokenKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC
-            )
         }
     }
-
-    private static let focusTokenKey = malloc(1)!
 }
 
 /// Represents a selection of text.
