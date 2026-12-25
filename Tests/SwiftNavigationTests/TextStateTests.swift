@@ -1,11 +1,25 @@
+import Foundation
+import SwiftNavigation
+import XCTest
+
 #if CustomDump
   import CustomDump
-  import SwiftNavigation
+#endif
+#if canImport(SwiftUI)
   import SwiftUI
-  import XCTest
+#endif
 
-  final class TextStateTests: XCTestCase {
-    #if !os(WASI)
+final class TextStateTests: XCTestCase {
+  #if !os(WASI)
+    func testVerbatimAndConcatenation() {
+      let verbatim = TextState("Hello, world!")
+      let concatenated = TextState("Hello, ") + TextState("world!")
+      XCTAssertEqual(verbatim, TextState(verbatim: "Hello, world!"))
+      XCTAssertEqual(concatenated, TextState("Hello, ") + TextState("world!"))
+      XCTAssertNotEqual(concatenated, verbatim)
+    }
+
+    #if CustomDump && canImport(SwiftUI)
       func testTextState() {
         var dump = ""
         customDump(TextState("Hello, world!"), to: &dump)
@@ -88,5 +102,5 @@
         )
       }
     #endif
-  }
-#endif
+  #endif
+}

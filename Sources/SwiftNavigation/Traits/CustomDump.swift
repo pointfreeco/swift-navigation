@@ -97,9 +97,9 @@
         #if canImport(SwiftUI)
           case .localizedStringKey(let key, let tableName, let bundle, let comment):
             output = key.formatted(tableName: tableName, bundle: bundle, comment: comment)
+          case .localizedStringResource(let resourceBox):
+            output = resourceBox.asString()
         #endif
-        case .localizedStringResource(let resourceBox):
-          output = resourceBox.asString()
 
         case .verbatim(let string):
           output = string
