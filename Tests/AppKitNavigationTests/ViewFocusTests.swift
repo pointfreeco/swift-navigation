@@ -338,9 +338,15 @@
     @MainActor
     func makeView() -> NSView {
       switch self {
-      case .tableView: NSTableView()
-      case .textView: NSTextView()
-      case .customView: FocusableCustomView()
+      case .tableView:
+        // NB: A table without a column hands focus back to its window as soon as it gets it.
+        let tableView = NSTableView()
+        tableView.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Column")))
+        return tableView
+      case .textView:
+        return NSTextView()
+      case .customView:
+        return FocusableCustomView()
       }
     }
   }
