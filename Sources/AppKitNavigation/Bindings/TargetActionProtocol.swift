@@ -17,7 +17,8 @@ public import AppKit
 ///
 /// Set a `target` and an `action` of your own before the first binding or closure action; both
 /// keep working next to them. Setting them later disconnects the bindings and closures of
-/// everything but controls on macOS 27 and later.
+/// everything but controls on macOS 27 and later, and there too the closures of a table's
+/// ``AppKit/NSTableView/addDoubleAction(_:)``.
 @MainActor
 public protocol TargetActionProtocol: NSObject, Sendable {
   var target: AnyObject? { set get }

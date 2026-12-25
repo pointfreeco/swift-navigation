@@ -139,16 +139,18 @@
       }
     }
 
+    /// What a cancellation leaves for the main thread runs only after the next binding is in place.
     @MainActor
-    func testCancellingAReplacedAnimationBindingLeavesTheNewOneAlone() async {
+    func testAnimationBindingCancelledOffTheMainThreadLeavesTheNextOneAlone() async {
       @UIBinding var first = false
       @UIBinding var second = false
       let progressIndicator = SpyProgressIndicator()
-      let replacedToken = progressIndicator.bind(isAnimated: $first)
-      progressIndicator.bind(isAnimated: $second)
-
-      replacedToken.cancel()
       progressIndicator.bind(value: { nil })
+      let token = progressIndicator.bind(isAnimated: $first)
+
+      cancelOnAnotherThread(token)
+      progressIndicator.bind(isAnimated: $second)
+      await runMainQueue()
 
       XCTAssertEqual(progressIndicator.animationRequests.last, false)
     }

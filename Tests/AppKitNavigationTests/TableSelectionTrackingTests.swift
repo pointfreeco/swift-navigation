@@ -58,6 +58,46 @@
       XCTAssertEqual(selectedCategory, "Colors")
     }
 
+    /// A list that refreshes in the background has the binding look its rows up again.
+    @MainActor
+    func testRowsBeingSelectedStaySelectedWhenTheBindingLooksItsRowsUpAgain() {
+      let list = CategoryList()
+      @UIBinding var refreshCount = 0
+      @UIBinding var selectedCategories: Set<String> = ["Colors"]
+      list.tableView.bind(
+        selection: $selectedCategories,
+        row: { [dataSource = list.dataSource] category in
+          _ = refreshCount
+          return dataSource.row(forItemIdentifier: category)
+        },
+        itemIdentifier: list.dataSource.itemIdentifier(forRow:)
+      )
+
+      list.tableView.unreportedRowIndexes = [1, 2]
+      refreshCount += 1
+      turnRunLoop(in: .eventTracking)
+      XCTAssertEqual(list.tableView.selectedRowIndexes, [1, 2])
+
+      // NB: What the table does once the button is released.
+      list.tableView.selectRowIndexes([1, 2], byExtendingSelection: false)
+      turnRunLoop(in: .default)
+      XCTAssertEqual(list.tableView.selectedRowIndexes, [1, 2])
+      XCTAssertEqual(selectedCategories, ["Shapes", "Weather"])
+    }
+
+    /// Dragging a slider, say, tracks events too, and may well be what moves the selection.
+    @MainActor
+    func testTableFollowsTheBindingWhileSomethingElseTracksEvents() {
+      let list = CategoryList()
+      @UIBinding var selectedCategory: String? = "Colors"
+      list.tableView.bind(selection: $selectedCategory, dataSource: list.dataSource)
+
+      selectedCategory = "Weather"
+      turnRunLoop(in: .eventTracking)
+
+      XCTAssertEqual(list.tableView.selectedRowIndexes, [2])
+    }
+
     /// Runs the main run loop in `mode` for long enough that it is about to wait several times.
     @MainActor
     private func turnRunLoop(in mode: RunLoop.Mode) {

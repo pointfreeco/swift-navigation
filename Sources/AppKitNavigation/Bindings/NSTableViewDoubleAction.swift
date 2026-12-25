@@ -26,12 +26,7 @@ extension NSTableView {
     ///   ``AppKit/NSTableView/removeDoubleAction(for:)``.
     @discardableResult
     public func addDoubleAction(_ action: @escaping (_ row: Int) -> Void) -> UUID {
-        createActionProxyIfNeeded().addDoubleAction(on: self) { [weak self] _ in
-            // NB: The table sends its double action for the header and for empty space as well,
-            //     and has no clicked row then.
-            guard let self, clickedRow >= 0 else { return }
-            action(clickedRow)
-        }
+        addDoubleAction(prepare: { row in { action(row) } })
     }
 
     /// Adds a closure that runs when the user double-clicks a row, and receives the row's item.
@@ -46,7 +41,9 @@ extension NSTableView {
     /// }
     /// ```
     ///
-    /// The closure does not run for a row without an item. Everything else works as in
+    /// The item is looked up before anything has reacted to the double click, so it is the one the
+    /// user meant even if the table's own `doubleAction` removes rows. The closure does not run for
+    /// a row without an item. Everything else works as in
     /// ``AppKit/NSTableView/addDoubleAction(_:)``, including that the table's `target`, `action`
     /// and `doubleAction` have to be set first.
     ///
@@ -61,9 +58,19 @@ extension NSTableView {
         itemIdentifier: @escaping (_ row: Int) -> ItemIdentifier?,
         _ action: @escaping (ItemIdentifier) -> Void
     ) -> UUID {
-        addDoubleAction { row in
-            guard let identifier = itemIdentifier(row) else { return }
-            action(identifier)
+        addDoubleAction(prepare: { row in
+            itemIdentifier(row).map { identifier in { action(identifier) } }
+        })
+    }
+
+    /// Adds a closure that runs when the user double-clicks a row, and that `prepare` makes for the
+    /// row before anything has reacted to the double click.
+    private func addDoubleAction(prepare: @escaping (_ row: Int) -> (() -> Void)?) -> UUID {
+        createActionProxyIfNeeded().addDoubleAction(on: self) { [weak self] in
+            // NB: The table sends its double action for the header and for empty space as well,
+            //     and has no clicked row then.
+            guard let self, clickedRow >= 0 else { return nil }
+            return prepare(clickedRow)
         }
     }
 

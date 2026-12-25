@@ -45,7 +45,14 @@ class TargetActionProxy: NSObject {
 
   private var actions: [Action] = []
 
-  private var doubleActions: [Action] = []
+  private struct DoubleAction: Identifiable {
+    let id = UUID()
+
+    /// Finds out what was double-clicked, and returns what to do about it.
+    var prepare: () -> (() -> Void)?
+  }
+
+  private var doubleActions: [DoubleAction] = []
 
   // NB: Held weakly, as AppKit holds a control's target. The target is usually the view controller
   //     that owns the control, and the control owns this proxy, so a strong reference would keep
@@ -173,6 +180,9 @@ class TargetActionProxy: NSObject {
   }
 
   @objc func invokeDoubleAction(_ sender: Any?) {
+    // NB: Before anything else gets to run: the app's own action, or an earlier closure, may well
+    //     change what the control shows.
+    let preparedDoubleActions = doubleActions.compactMap { $0.prepare() }
     if originDoubleAction != nil {
       forward(originDoubleAction, from: sender)
     } else if registersAsAdditionalTarget {
@@ -182,7 +192,7 @@ class TargetActionProxy: NSObject {
     } else {
       invokeAction(sender)
     }
-    doubleActions.forEach { $0.invoke(sender) }
+    preparedDoubleActions.forEach { $0() }
   }
 
   /// Sends one of the original actions to the original target.
@@ -211,14 +221,19 @@ class TargetActionProxy: NSObject {
     actions.removeAll()
   }
 
-  /// Adds a closure that runs when `control`, the owner of this proxy, sends its double action.
+  /// Adds what to do when `control`, the owner of this proxy, sends its double action.
+  ///
+  /// - Parameters:
+  ///   - control: The owner of this proxy.
+  ///   - prepare: Called first, to find out what was double-clicked. Returns the closure to run
+  ///     once the control's own actions have been sent, or `nil` if there is nothing to do.
   @discardableResult
   func addDoubleAction(
-    on control: some DoubleActionSending, _ actionClosure: @escaping ActionClosure
+    on control: some DoubleActionSending, prepare: @escaping () -> (() -> Void)?
   ) -> ActionIdentifier {
     takeOverTargetAction(of: control)
     takeOverDoubleAction(of: control)
-    let doubleAction = Action(closure: actionClosure)
+    let doubleAction = DoubleAction(prepare: prepare)
     doubleActions.append(doubleAction)
     return doubleAction.id
   }

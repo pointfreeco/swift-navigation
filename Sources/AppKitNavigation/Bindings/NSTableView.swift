@@ -196,7 +196,7 @@ extension NSTableView {
             itemIdentifier: itemIdentifier
         )
         let token = observe {
-            synchronizer.selectBoundRows()
+            synchronizer.bindingOrRowsDidChange()
         }
         // NB: An outline view posts its own notification instead of the table's.
         let notificationName =
@@ -240,6 +240,8 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
     /// The rows the table had selected then.
     private var knownRowIndexes = IndexSet()
     private var isSelecting = false
+    /// Whether the bound rows are still to be selected, once the user is done selecting others.
+    private var isWaitingForTheUser = false
 
     init(
         tableView: NSTableView,
@@ -259,9 +261,24 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
         self.itemIdentifier = itemIdentifier
     }
 
-    /// Selects the rows of the bound items that have one.
-    func selectBoundRows() {
+    /// Selects the rows of the bound items that have one, unless the user is in the middle of
+    /// selecting others. Reads the binding and looks the rows up either way, so that an observation
+    /// that calls this keeps following them.
+    func bindingOrRowsDidChange() {
         guard let tableView else { return }
+        if isTrackingAnUnreportedSelection(in: tableView) {
+            for identifier in read() {
+                _ = row(identifier)
+            }
+            isWaitingForTheUser = true
+        } else {
+            selectBoundRows()
+        }
+    }
+
+    private func selectBoundRows() {
+        guard let tableView else { return }
+        isWaitingForTheUser = false
         var boundIdentifiers = read()
         if !keepsItemsThatAReloadRemoves {
             // NB: Only items whose rows were selected are gone when they have none. Others never
@@ -302,12 +319,13 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
         let haveRowsGoneAway =
             remainingIdentifiers != selectedIdentifiers && identifiers == remainingIdentifiers
         let waitingIdentifiers = appliedIdentifiers.subtracting(selectedIdentifiers)
-        selectedIdentifiers = identifiers
         knownRowIndexes = tableView.selectedRowIndexes
+        // NB: The model has chosen other items already, which the observation is about to select.
+        //     It also drops those of the previous ones that are still bound but have no row any
+        //     more, so they have to stay among the selected ones until then.
+        if haveRowsGoneAway, boundIdentifiers != appliedIdentifiers { return }
+        selectedIdentifiers = identifiers
         if haveRowsGoneAway {
-            // NB: The model has chosen other items already, which the observation is about to
-            //     select. What became of the previous ones no longer matters.
-            guard boundIdentifiers == appliedIdentifiers else { return }
             // NB: Nobody chose other rows, so the bound items that wait for a row go on waiting.
             identifiers.formUnion(waitingIdentifiers)
         }
@@ -321,21 +339,27 @@ private final class RowSelectionSynchronizer<ItemIdentifier: Hashable> {
     /// anyone nor shows through key-value observation. The same goes for an item that gets a row —
     /// from a snapshot, say, or as an outline expands its parent.
     func runLoopDidTurn() {
-        guard let tableView, !isTrackingTheUser(in: tableView) else { return }
+        guard let tableView else { return }
         let hasLostItsSelection =
             tableView.selectedRowIndexes.isEmpty && !knownRowIndexes.isEmpty
-        if hasLostItsSelection || hasRowForWaitingItem {
-            selectBoundRows()
-        }
+        guard
+            isWaitingForTheUser || hasLostItsSelection || hasRowForWaitingItem,
+            !isTrackingAnUnreportedSelection(in: tableView)
+        else { return }
+        selectBoundRows()
     }
 
-    /// Whether the user is in the middle of a click or a drag. The table selects rows as the mouse
-    /// goes along, and only reports the selection once the button is released.
-    private func isTrackingTheUser(in tableView: NSTableView) -> Bool {
+    /// Whether the user is in the middle of a click or a drag that has changed the selection. The
+    /// table selects rows as the mouse goes along, and only reports the selection once the button
+    /// is released.
+    private func isTrackingAnUnreportedSelection(in tableView: NSTableView) -> Bool {
+        // NB: The selection has to differ, since the mouse may be tracked for something else, such
+        //     as a slider that moves the bound selection as it is dragged.
+        guard tableView.selectedRowIndexes != knownRowIndexes else { return false }
         // NB: Measured on macOS 26.6 and 27.2: the run loop is in this mode from mouse down to
         //     mouse up, whether the table tracks the mouse itself or through gesture recognizers.
         //     The recognizers are asked too, for gestures that are not the mouse's.
-        RunLoop.current.currentMode == .eventTracking
+        return RunLoop.current.currentMode == .eventTracking
             || tableView.gestureRecognizers.contains { gestureRecognizer in
                 gestureRecognizer.state == .began || gestureRecognizer.state == .changed
             }

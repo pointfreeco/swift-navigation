@@ -42,6 +42,23 @@
       #expect(doubleClickedCategories == ["Shapes"])
     }
 
+    /// The app's own double action, or a closure added earlier, may well change the list.
+    @Test("a closure gets the item that was double-clicked even if the row is gone by then")
+    func closureGetsTheItemThatWasDoubleClicked() {
+      var categories = ["Colors", "Shapes", "Weather"]
+      let tableView = ClickSimulatingTableView()
+      var doubleClickedCategories: [String] = []
+      tableView.addDoubleAction { row in categories.remove(at: row) }
+      tableView.addDoubleAction(itemIdentifier: { row in categories[row] }) { category in
+        doubleClickedCategories.append(category)
+      }
+
+      tableView.simulateDoubleClick(onRow: 2)
+
+      #expect(categories == ["Colors", "Shapes"])
+      #expect(doubleClickedCategories == ["Weather"])
+    }
+
     @Test("double-clicking a row without an item does not run the closure")
     func doubleClickingARowWithoutAnItemDoesNothing() {
       let tableView = ClickSimulatingTableView()

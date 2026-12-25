@@ -346,14 +346,17 @@
       #expect(tableView.selectedRowIndexes == [2])
     }
 
-    @Test("an item removed while the bound set changes leaves the set all the same")
-    func itemRemovedWhileTheSetChangesLeavesIt() async {
+    @Test(
+      "an item removed while the bound set changes leaves the set all the same",
+      arguments: [false, true]
+    )
+    func itemRemovedWhileTheSetChangesLeavesIt(isAnimated: Bool) async {
       let (tableView, dataSource) = makeDiffableTableView(items: ["Colors", "Shapes", "Weather"])
       @UIBinding var selectedCategories: Set<String> = ["Colors", "Shapes"]
       tableView.bind(selection: $selectedCategories, dataSource: dataSource)
 
       selectedCategories.insert("Weather")
-      apply(["Colors", "Weather"], to: dataSource)
+      apply(["Colors", "Weather"], to: dataSource, isAnimated: isAnimated)
       await waitUntilMainRunLoopIsIdle()
 
       #expect(selectedCategories == ["Colors", "Weather"])
