@@ -1,6 +1,6 @@
 # Draft - AppKit 控件绑定第三批：列表的右键菜单、双击与多选，单选勾号，焦点，手势与数值
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-25
 - **最后更新**: 2026-12-25
@@ -129,13 +129,15 @@
 | `Sources/AppKitNavigation/Bindings/NSTableViewContextMenu.swift` | 新增 | `contextMenu(itemIdentifier:update:)`、`removeContextMenu()`，私有的 `ContextMenuPresenter` | 右键菜单 | 6 |
 | `Sources/AppKitNavigation/Bindings/NSView.swift` · `NSView` | 新增 | `bind(focus:equals:)`、`bind(focus:)`、`unbindFocus()` | 任意视图的焦点 | 7 |
 | `Sources/AppKitNavigation/Bindings/NSTextField.swift` · `NSTextField` | 修改 | 公开的 `bind(focus:…)` 移走，通知那一段留作 internal 的观察方法 | 子类扩展不能重新声明父类扩展里的同名方法 | 7 |
-| `Tests/AppKitNavigationTests/CommonControlBindingTests.swift` | 修改 | 滑块、步进器、菜单项单选的测试 | 覆盖步骤 1、2 | 1、2 |
+| `Tests/AppKitNavigationTests/ControlBindingRoundTripTests.swift` | 修改 | 滑块、步进器的测试 | 覆盖步骤 1 | 1 |
+| `Tests/AppKitNavigationTests/CommonControlBindingTests.swift` | 修改 | 菜单项单选的测试 | 覆盖步骤 2 | 2 |
 | `Tests/AppKitNavigationTests/NSProgressIndicatorTests.swift` | 修改 | 进度值的测试 | 覆盖步骤 1 | 1 |
 | `Tests/AppKitNavigationTests/GestureRecognizerActionTests.swift` | 新增 | 手势闭包的测试 | 覆盖步骤 3 | 3 |
 | `Tests/AppKitNavigationTests/TargetActionTests.swift` | 修改 | App 的 `doubleAction` 不丢的回归测试（XCTest，拷进虚拟机也能跑） | bug 只在 26 及以下出现 | 4 |
 | `Tests/AppKitNavigationTests/TableDoubleActionTests.swift` | 新增 | 双击闭包的测试 | 覆盖步骤 4 | 4 |
 | `Tests/AppKitNavigationTests/TableSelectionBindingTests.swift`、`AppKitPlusDataSourceBindingTests.swift` | 修改 | 多选的测试 | 覆盖步骤 5 | 5 |
 | `Tests/AppKitNavigationTests/TableContextMenuTests.swift` | 新增 | 右键菜单的测试 | 覆盖步骤 6 | 6 |
+| `Tests/AppKitNavigationTests/OffMainThreadCancellationTests.swift` | 修改 | 加右键菜单与焦点两种绑定 | 它们的 token 也可能在后台线程取消 | 6、7 |
 | `Tests/AppKitNavigationTests/ViewFocusTests.swift` | 新增 | 表格、文本视图、自定义视图的焦点测试 | 覆盖步骤 7 | 7 |
 | `Tests/AppKitNavigationTests/TextFieldFocusTests.swift` | 修改 | 加「进窗口后再给焦点」一条 | 文本框的新行为 | 7 |
 | `Examples/CaseStudies/AppKit/AppKit+NSControlBindingsViewController.swift` | 修改 | 滑块改 `Double`、步进器改 `Int`，加进度条与点击手势两行 | 演示步骤 1、3 | 8 |
@@ -316,7 +318,7 @@ extension NSTableView {
 
   // Context menu
   @discardableResult
-  public func contextMenu<ItemIdentifier: Hashable>(
+  public func contextMenu<ItemIdentifier>(
     itemIdentifier: @escaping (_ row: Int) -> ItemIdentifier?,
     update: @escaping (_ menu: NSMenu, _ identifiers: [ItemIdentifier]) -> Void
   ) -> ObserveToken
@@ -375,8 +377,10 @@ extension NSBrowser: DoubleActionSending {}
 
 - 27 以下，`init(owner:)` 接管 `target` / `action` 时，若控件是 `DoubleActionSending` 且设了 `doubleAction`，记下它并换成 `invokeDoubleAction(_:)`。原来没设就保持没设，第二下点击继续发 `action`，与现在一样。
 - `addDoubleAction(on:)`：还没接管 target 就先接管，再确保 `doubleAction` 指向 `invokeDoubleAction(_:)`。27 上接管后，原来的 `action` 换成只做转发的 `forwardAction(_:)`：闭包动作和绑定在 27 上已经由 `primaryActionTriggered` 触发，不能再跑一次。原来没有 `action` 就不设。
+- 代理弱引用原来的 target，与 AppKit 自己一致。target 多半是持有表格的视图控制器，强引用会让它、表格和代理互相留住。
 - `invokeDoubleAction(_:)`：先把 App 的 `doubleAction` 发给原来的 target（为 `nil` 时照旧沿响应链找），再依次调用闭包。
 - 闭包侧读 `clickedRow`，小于 0 就不调用。
+- 移走最后一个双击闭包时，App 原来没设 `doubleAction` 的，把它清回 `nil`，否则第二下点击会被一个空动作吞掉。
 
 ### 多选的选中同步
 
@@ -390,19 +394,14 @@ extension NSBrowser: DoubleActionSending {}
 `ContextMenuPresenter` 是私有的 `NSObject`，挂在表格的关联对象上，兼任菜单的 `delegate`。`contextMenu` 新建一个 `NSMenu` 设给 `tableView.menu`；`removeContextMenu()` 或取消返回的 token 时，表格的菜单仍是它建的那个才清掉，App 后来换上的不动。
 
 ```swift
-let clickedRow = tableView.clickedRow
-let selectedRows = tableView.selectedRowIndexes
-let isOpenedFromKeyboard = NSApplication.shared.currentEvent?.type == .keyDown
-let rows: IndexSet =
-  if isOpenedFromKeyboard || selectedRows.contains(clickedRow) {
-    selectedRows
-  } else if clickedRow >= 0 {
-    [clickedRow]
-  } else {
-    []
+private var rowsForContextMenu: IndexSet {
+  if NSApplication.shared.currentEvent?.type == .keyDown {
+    return selectedRowIndexes
   }
-menu.removeAllItems()
-update(menu, rows.compactMap(itemIdentifier))
+  guard clickedRow >= 0 else { return [] }
+  return selectedRowIndexes.contains(clickedRow)
+    ? selectedRowIndexes : IndexSet(integer: clickedRow)
+}
 ```
 
 键盘那个判断留给没验证过的 macOS 15；在 26 和 27 上，只看 `clickedRow` 就已经得到选区。
@@ -419,10 +418,11 @@ update(menu, rows.compactMap(itemIdentifier))
 
 纯新增，除一处换了声明位置：`bind(focus:)`、`bind(focus:equals:)` 从 `NSTextField` 的扩展移到 `NSView` 的扩展。`textField.bind(focus:…)` 的写法照旧能编；只有用方法引用写出 `NSTextField.bind(focus:)` 全名的代码需要改，搜过 11 个下游项目，没有这种写法。
 
-行为上有两处变化：
+行为上有三处变化：
 
 - 文本框绑定焦点时还不在窗口里、模型又已经要求它有焦点的，进窗口后会得到焦点；以前不会。
 - macOS 14 到 26 上，库接管过的表格、路径控件、浏览器，App 先设好的 `doubleAction` 会恢复触发。
+- 库接管过的控件、菜单项、工具栏项与字体、颜色面板，不再留住 App 设的 target；target 释放后，动作沿响应链走，与 AppKit 原本的行为一致。
 
 ### 下游影响
 
@@ -511,3 +511,5 @@ update(menu, rows.compactMap(itemIdentifier))
 | 2026-12-25 | 进度条收闭包，不收 `UIBinding` | 进度是单向的，MacKedUpdater 里就是只读属性，做不成 `UIBinding` |
 | 2026-12-25 | 单选勾号做在菜单项上，不做整个菜单的选项生成 | 一个菜单里常有几组选项和别的命令，做在单项上才能自由组合；选项随模型变化的菜单目前没有用例 |
 | 2026-12-25 | Accepted | 用户批准，开始实现。可选工序：步骤 3 至 7 几步同时做，其余步骤在当前会话里做，不带验收 |
+| 2026-12-25 | 代理改为弱引用 App 的 target | 实现双击时发现强引用会形成环：视图控制器持有表格，表格持有代理，代理又留住视图控制器；macOS 27 上加双击闭包会新引入这个泄漏，27 以下则一直都在 |
+| 2026-12-25 | `contextMenu` 的标识类型不要求 `Hashable` | 实现里用不到，去掉约束更通用 |

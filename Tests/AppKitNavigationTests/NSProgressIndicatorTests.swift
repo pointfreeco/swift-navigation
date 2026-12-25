@@ -68,5 +68,84 @@
       await Task.yield()
       XCTAssertEqual(progressIndicator.animationRequests, [true])
     }
+
+    @MainActor
+    func testShowsTheProgressTheClosureReturnsAndFollowsIt() async {
+      @UIBinding var fractionCompleted: Double? = 25
+      let progressIndicator = SpyProgressIndicator()
+
+      progressIndicator.bind(value: { fractionCompleted })
+      XCTAssertFalse(progressIndicator.isIndeterminate)
+      XCTAssertEqual(progressIndicator.doubleValue, 25)
+
+      fractionCompleted = 50
+      await Task.yield()
+      XCTAssertFalse(progressIndicator.isIndeterminate)
+      XCTAssertEqual(progressIndicator.doubleValue, 50)
+    }
+
+    @MainActor
+    func testProgressWithoutAValueIsIndeterminateAndAnimates() async {
+      @UIBinding var fractionCompleted: Double? = nil
+      let progressIndicator = SpyProgressIndicator()
+
+      progressIndicator.bind(value: { fractionCompleted })
+      XCTAssertTrue(progressIndicator.isIndeterminate)
+      XCTAssertEqual(progressIndicator.animationRequests.last, true)
+
+      fractionCompleted = 50
+      await Task.yield()
+      XCTAssertFalse(progressIndicator.isIndeterminate)
+      XCTAssertEqual(progressIndicator.animationRequests.last, false)
+    }
+
+    /// AppKit stops the animation by itself whenever the progress indicator switches between
+    /// determinate and indeterminate, so a binding that wants it animated has to have it started
+    /// again.
+    @MainActor
+    func testProgressLeavesTheAnimationToItsOwnBinding() async {
+      for isAnimated in [true, false] {
+        @UIBinding var fractionCompleted: Double? = 50
+        @UIBinding var isAnimatedBinding = isAnimated
+        let progressIndicator = SpyProgressIndicator()
+        progressIndicator.bind(isAnimated: $isAnimatedBinding)
+
+        progressIndicator.bind(value: { fractionCompleted })
+        XCTAssertEqual(progressIndicator.animationRequests.last, isAnimated)
+
+        fractionCompleted = nil
+        await Task.yield()
+        XCTAssertTrue(progressIndicator.isIndeterminate)
+        XCTAssertEqual(progressIndicator.animationRequests.last, isAnimated)
+      }
+    }
+
+    @MainActor
+    func testProgressDecidesOnTheAnimationOnceItsOwnBindingIsGone() async {
+      @UIBinding var fractionCompleted: Double? = 50
+      @UIBinding var isAnimated = false
+      let progressIndicator = SpyProgressIndicator()
+      progressIndicator.bind(isAnimated: $isAnimated)
+      progressIndicator.bind(value: { fractionCompleted })
+
+      progressIndicator.unbindIsAnimated()
+      fractionCompleted = nil
+      await Task.yield()
+
+      XCTAssertEqual(progressIndicator.animationRequests.last, true)
+    }
+
+    @MainActor
+    func testUnbindingTheValueStopsFollowingIt() async {
+      @UIBinding var fractionCompleted: Double? = 25
+      let progressIndicator = SpyProgressIndicator()
+      progressIndicator.bind(value: { fractionCompleted })
+
+      progressIndicator.unbindValue()
+      fractionCompleted = 50
+      await Task.yield()
+
+      XCTAssertEqual(progressIndicator.doubleValue, 25)
+    }
   }
 #endif
