@@ -51,6 +51,7 @@
     case popUpButton
     case textView
     case tableView
+    case tableViewContextMenu
     case outlineView
     case collectionView
     case savePanel
@@ -88,6 +89,10 @@
         token = tableView.bind(
           selection: $selection, row: { _ in nil }, itemIdentifier: { _ in nil }
         )
+        control = tableView
+      case .tableViewContextMenu:
+        let tableView = NSTableView()
+        token = tableView.contextMenu(itemIdentifier: { $0 }, update: { _, _ in })
         control = tableView
       case .outlineView:
         @UIBinding var expandedItems: Set<Int> = []
