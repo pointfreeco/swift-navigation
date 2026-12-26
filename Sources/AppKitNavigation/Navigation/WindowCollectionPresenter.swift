@@ -57,22 +57,27 @@
     }
 
     private func openMissingWindows() {
-      guard let owner else { return }
-      for element in items.wrappedValue {
-        let identifier = element[keyPath: id]
-        guard windowTokens[identifier] == nil else { continue }
-        let token = owner.bindPresentation(
-          StandaloneWindowStyle<Content>(),
-          item: items[dynamicMember: \Data.[elementWith: identifier, at: id]],
-          id: { [id] in $0[keyPath: id] },
-          onDismiss: onDismiss.map { onDismiss in { onDismiss(identifier) } },
-          onRunningEmpty: { [weak self] in self?.windowTokens[identifier] = nil },
-          content: content
-        )
-        // NB: Cancelled already when there was no window to show for the element.
-        if !token.isCancelled {
-          windowTokens[identifier] = token
+      let identifiers = items.wrappedValue.map { $0[keyPath: id] }
+      WindowFocusBatch.run {
+        for identifier in identifiers where windowTokens[identifier] == nil {
+          openWindow(for: identifier)
         }
+      }
+    }
+
+    private func openWindow(for identifier: Identifier) {
+      guard let owner else { return }
+      let token = owner.bindPresentation(
+        StandaloneWindowStyle<Content>(),
+        item: items[dynamicMember: \Data.[elementWith: identifier, at: id]],
+        id: { [id] in $0[keyPath: id] },
+        onDismiss: onDismiss.map { onDismiss in { onDismiss(identifier) } },
+        onRunningEmpty: { [weak self] in self?.windowTokens[identifier] = nil },
+        content: content
+      )
+      // NB: Cancelled already when there was no window to show for the element.
+      if !token.isCancelled {
+        windowTokens[identifier] = token
       }
     }
 
