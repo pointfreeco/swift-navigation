@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 列表与菜单的内容跟着模型走</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 列表与菜单的内容跟着模型走，补上启用状态、转圈与存取面板</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-26</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-appkit-list-and-menu-contents.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>给 AppKitNavigation 补四块：表格、大纲、集合视图的内容跟着模型走；菜单的内容跟着模型走，打开着也更新；菜单项和工具栏项能不能点由模型决定；转圈接受只读状态，存取面板选完直接回调。App 可以删掉手写的快照比对、刷新行、菜单代理和校验方法。顺带修一个现有的 bug：给带动作的菜单项加闭包后，App 的校验方法认不出是哪个动作。都是新增，现有调用不用改。</p>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <p>2026-12-26 搜了依赖本库的 11 个项目（RuntimeViewer 用 RxSwift，不计）。前两批绑定落地后，剩下最多的是这些：</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>手写的代码</th><th>文件数</th><th>例子</th></tr></thead>
+    <tbody>
+      <tr><td>建一份快照、只有一个分区、应用到数据源</td><td class="numeric">46</td><td><code>Machina/…/PlugInKitHub/Library/RecordListViewController.swift:115</code></td></tr>
+      <tr><td>标识没变、内容变了的行，自己找出来再刷新</td><td class="numeric">33</td><td>同上 <code>:117</code>、<code>:131</code>；<code>MachXPCInspector/Calls/CallListViewController.swift:277</code></td></tr>
+      <tr><td>菜单代理在每次打开前重填菜单（不算列表的右键菜单）</td><td class="numeric">16</td><td><code>MassKillGuard/StatusItem/StatusItemController.swift:59</code>；<code>Machina/Opening/OpenRecentMenuController.swift:14</code></td></tr>
+      <tr><td>校验菜单项、工具栏项能不能点</td><td class="numeric">20</td><td><code>Machina/…/LogInspector/Main/LogWindowController.swift:280</code></td></tr>
+      <tr><td>其中还要在模型变化时手动催工具栏重新校验</td><td class="numeric">9</td><td>同上 <code>:51</code></td></tr>
+      <tr><td>只读状态决定转不转圈，手写 <code>startAnimation</code> / <code>stopAnimation</code></td><td class="numeric">19</td><td><code>MacKedUpdater/Main/MainViewController.swift:285</code></td></tr>
+      <tr><td>存取面板的回调里判断 <code>.OK</code>、取出路径</td><td class="numeric">21</td><td><code>MacKedUpdater/Main/MainViewController.swift:304</code>、<code>:318</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>列表这一块不只是啰嗦，还容易写错：</p>
+  <ul>
+    <li>46 个里有 40 处用 <code>animatingDifferences: false</code>。它对 AppKit 的数据源等于整表重载：选中没了，正在编辑的文字没了，每个单元格重建（见小实验）。各文件因此再手写一遍「把选中选回去」，外加防回声的标志位。</li>
+    <li>在 <code>observe {}</code> 里应用快照，单元格读过的状态也会被订阅进去。XCOrganizer 的两处注释专门绕开这一点（<code>XcodeEdgePanelProjectListViewController.swift</code>）。</li>
+  </ul>
+  <p>菜单项和工具栏项有一个现在做不到的：用 <code>addAction</code> 加了闭包之后，系统来问能不能点，库的代理一律答「能」。App 在 <code>observe {}</code> 里设的 <code>isEnabled = false</code>，下一次校验就被改回去。12 个文件因此关掉了 <code>autoenablesItems</code>，2 个关掉了工具栏的 <code>autovalidates</code>。</p>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <h3>列表的内容</h3>
+  <p><code>bind(items:section:dataSource:)</code> 收一个返回数组的闭包和现成的 diffable 数据源，列表从此跟着闭包读到的状态走：</p>
+  <ul>
+    <li>元素要有标识、能比较相等。标识决定有哪些行、什么顺序；标识没变而元素变了，只刷新那一行。</li>
+    <li>选中、正在编辑的文字、滚动位置和没变的单元格都不动。</li>
+    <li>默认看不到动画。<code>withAppKitAnimation</code> 里的改动带动画；<code>animatingDifferences: true</code> 让第一次之后的每次都带。</li>
+    <li>只跟随闭包自己读的状态，单元格读了什么不算。</li>
+    <li>标识重复时报出来，只留第一个。</li>
+    <li>绑定管着数据源的全部内容，App 不要再自己应用快照。拖动排序照旧用数据源自己的回调改模型。</li>
+  </ul>
+  <p>表格（AppKit 自带的与 AppKitPlus 可拖动排序的数据源）和集合视图都有，各有按 <code>Identifiable</code> 和按 <code>id:</code> 两种写法。数据源的条目就是整个值时，用 <code>id: \.self</code>。</p>
+  <p><strong>单元格直接拿到元素</strong>：数据源各多一个构造器，把 <code>items</code> 和单元格闭包一起收下，闭包收到的是元素而不是标识。App 不用再存一份「标识到内容」的字典。</p>
+  <p><strong>大纲</strong>（<code>AppKitPlus</code> trait）：<code>bind(snapshot:content:dataSource:)</code>。<code>snapshot</code> 闭包返回整棵树，<code>content</code> 返回某个条目显示的内容，内容变了就刷新那一行。用快照而不用「子节点的 key path」，因为下游的树每层类型都不一样。</p>
+  <p>展开状态按下面的顺序定，用户自己折叠的不会被下一次更新打开：</p>
+  <ol>
+    <li>用了 <code>bind(expandedItems:)</code> 的，以它为准，快照里不用再标。</li>
+    <li>新条目照快照里标的。</li>
+    <li>老条目，闭包给它标的展开与上次不同了，照新的；没变就保持大纲现在的样子。</li>
+  </ol>
+  <p><strong>与选中绑定配合</strong>：绑定自己更新列表时去掉了选中的行，不当成用户取消选中。单选时标识留在模型里，行回来再选上；多选时从集合里移走。这与现在整表重载时的规则相同。不允许空选区的表格例外，它会改选别的行，照旧写回。</p>
+  <p><strong>模型选中的行滚到看得见的地方</strong>：选中绑定加一个默认关闭的参数 <code>scrollsToSelection</code>。打开后，模型换了选中、或者选中的条目刚有了行，就滚过去；用户自己点的、更新之后恢复的，不滚。</p>
+
+  <h3>菜单的内容</h3>
+  <p><code>NSMenu(title:update:)</code> 与 <code>bindItems(update:)</code> 收一个往菜单里加项的闭包，与列表的右键菜单是同一种写法：</p>
+  <ul>
+    <li>绑定时就填好一次，这样快捷键从一开始就有效。</li>
+    <li>闭包读过的状态变了就重填，菜单打开着也一样。</li>
+    <li>每次打开前再填一次，给那些观察不到的内容，例如「2 分钟前」、磁盘上有没有某个文件。</li>
+    <li>App 已有的代理继续收到其余回调（打开、关闭、高亮）；之后再设代理也行。</li>
+  </ul>
+  <p>重填会丢掉当前的高亮，所以变得很快的文字（计时、进度）不要在闭包里读，改在那一项自己的 <code>observe {}</code> 里更新标题。</p>
+  <p>另加 <code>NSMenuItem(title:keyEquivalent:handler:)</code>，一行建出带闭包动作的菜单项；现在要三行。</p>
+
+  <h3>能不能点</h3>
+  <p><code>NSMenuItem.bind(isEnabled:)</code> 与 <code>NSToolbarItem.bind(isEnabled:)</code> 收一个返回 <code>Bool</code> 的闭包：</p>
+  <ul>
+    <li>返回 <code>false</code> 就停用，状态一变立刻生效，不用等系统下一次校验，也不用关掉自动校验。</li>
+    <li>返回 <code>true</code> 时，原来有目标和动作的项照旧问原来的接收者，两边都同意才能点。</li>
+    <li>带子菜单的项、自定义视图的工具栏项、工具栏分组都能用。</li>
+    <li>与现有规则相同：先设 <code>target</code>、<code>action</code>，再绑定。</li>
+  </ul>
+  <div class="callout callout-note">
+    <p class="callout-title">顺带修的 bug</p>
+    <p>库替菜单项和工具栏项转问校验时，先把项的动作和目标暂时换回原来的，问完再换回来。这样 App 的 <code>switch item.action</code> 才认得出来。</p>
+  </div>
+
+  <h3>两处小补缺</h3>
+  <ul>
+    <li><code>NSProgressIndicator.bind(isAnimated:)</code> 多收一个返回 <code>Bool</code> 的闭包，与现有的 <code>bind(value:)</code> 同形；只读的计算属性也能用。</li>
+    <li><code>NSOpenPanel(onChooseURLs:)</code> 与 <code>NSSavePanel(onChooseURL:)</code>：用户确认后收到选中的路径，取消就不调用。时机与现有的 <code>NSOpenPanel(urls:)</code> 相同，在 <code>onDismiss</code> 之前，用于库弹出的 sheet 与 modal。</li>
+  </ul>
+
+  <h3>非目标</h3>
+  <ul>
+    <li><strong>表格和集合视图的多个分区</strong>：下游没有用到分区标题；真有需要时照大纲加一个收快照的重载。</li>
+    <li><strong>没有 diffable 数据源的大纲</strong>：AppKit 自己没有，下游都用 AppKitPlus 的。</li>
+    <li><strong>更新完成后的回调</strong>：只有五处要在更新后算高度、跟着末尾滚动，它们都另有自己的一套逻辑。</li>
+    <li><strong><code>NSControl.bind(isEnabled:)</code></strong>：<code>observe { button.isEnabled = model.canSave }</code> 一行就够，系统不会改回去。</li>
+    <li><strong>主菜单里沿响应链分发的命令</strong>：接收者是当前窗口，要由窗口自己回答能不能点，<code>validateUserInterfaceItem(_:)</code> 正合适。</li>
+    <li><strong>催工具栏重新校验</strong>：<code>observe { toolbar.validateVisibleItems() }</code> 就会订阅校验方法读到的状态，一行解决，写进文档即可。</li>
+    <li><strong>列表的空状态画面</strong>：AppKitPlus 的 <code>contentUnavailableConfiguration</code> 配一个 <code>observe {}</code> 就够。</li>
+    <li><strong>列表右键菜单打开着时更新</strong>：它只在打开的那一刻知道针对哪几行。</li>
+  </ul>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 500" role="img" aria-label="What changes in AppKitNavigation">
+    <rect class="group" x="10" y="10" width="640" height="480" rx="10"/>
+    <text class="group-label" x="22" y="30">Bindings/</text>
+    <rect class="box-added" x="25" y="42" width="300" height="48" rx="6"/><text x="35" y="61">NSTableViewItems.swift</text><text class="caption" x="35" y="79">bind(items:), data source init(items:)</text>
+    <rect class="box-added" x="25" y="98" width="300" height="48" rx="6"/><text x="35" y="117">NSCollectionViewItems.swift</text><text class="caption" x="35" y="135">bind(items:), data source init(items:)</text>
+    <rect class="box-changed" x="25" y="154" width="300" height="48" rx="6"/><text x="35" y="173">AppKitPlusDataSources.swift</text><text class="caption" x="35" y="191">+ bind(items:), + bind(snapshot:content:)</text>
+    <rect class="box-changed" x="25" y="210" width="300" height="48" rx="6"/><text x="35" y="229">RowSelectionSynchronizer</text><text class="caption" x="35" y="247">knows the library's updates; can scroll</text>
+    <rect class="box-changed" x="25" y="266" width="300" height="48" rx="6"/><text x="35" y="285">NSOutlineView.bind(expandedItems:)</text><text class="caption" x="35" y="303">readable by bind(snapshot:)</text>
+    <rect class="box-added" x="340" y="42" width="295" height="48" rx="6"/><text x="350" y="61">NSMenu.swift</text><text class="caption" x="350" y="79">init(update:), bindItems(update:)</text>
+    <rect class="box-changed" x="340" y="98" width="295" height="48" rx="6"/><text x="350" y="117">NSMenuItem.swift</text><text class="caption" x="350" y="135">+ init(handler:), + bind(isEnabled:)</text>
+    <rect class="box-changed" x="340" y="154" width="295" height="48" rx="6"/><text x="350" y="173">NSToolbarItem.swift</text><text class="caption" x="350" y="191">+ bind(isEnabled:)</text>
+    <rect class="box-changed" x="340" y="210" width="295" height="48" rx="6"/><text x="350" y="229">TargetActionProxy</text><text class="caption" x="350" y="247">asks with the original action in place</text>
+    <rect class="box-changed" x="340" y="266" width="295" height="48" rx="6"/><text x="350" y="285">NSProgressIndicator.swift</text><text class="caption" x="350" y="303">+ bind(isAnimated: () -&gt; Bool)</text>
+    <rect class="box-changed" x="340" y="322" width="295" height="48" rx="6"/><text x="350" y="341">NSSaveOpenPanel.swift</text><text class="caption" x="350" y="359">+ init(onChooseURL:), + init(onChooseURLs:)</text>
+    <rect class="group" x="670" y="10" width="320" height="480" rx="10"/>
+    <text class="group-label" x="682" y="30">Internal/</text>
+    <rect class="box-added" x="685" y="98" width="290" height="48" rx="6"/><text x="695" y="117">ListContentUpdater</text><text class="caption" x="695" y="135">apply a snapshot, or refresh rows</text>
+    <rect class="box-added" x="685" y="42" width="290" height="48" rx="6"/><text x="695" y="61">observeRead(_:apply:)</text><text class="caption" x="695" y="79">follows only what is read</text>
+    <rect class="box-added" x="685" y="210" width="290" height="48" rx="6"/><text x="695" y="229">EnabledCondition</text><text class="caption" x="695" y="247">kept on the item, read when validating</text>
+    <text class="caption" x="35" y="420">ListContentUpdater serves tables, collection views and outlines.</text>
+    <text class="caption" x="35" y="440">observeRead serves lists and menus. EnabledCondition serves menu and toolbar items.</text>
+    <path class="arrow" d="M 635 234 L 685 234"/>
+  </svg>
+  </div>
+  <p class="figure-caption">改了什么。</p>
+
+  <div class="figure">
+  <svg viewBox="0 0 1000 380" role="img" aria-label="How a list follows a change of the model">
+    <rect class="box-kept" x="10" y="20" width="170" height="44" rx="6"/><text x="20" y="47">model.rows changes</text>
+    <rect class="box-added" x="225" y="20" width="220" height="44" rx="6"/><text x="235" y="38">read (tracked)</text><text class="caption" x="235" y="55">items() -&gt; [Row]</text>
+    <rect class="box-added" x="490" y="20" width="230" height="44" rx="6"/><text x="500" y="38">ListContentUpdater</text><text class="caption" x="500" y="55">not tracked</text>
+    <path class="arrow" d="M 180 42 L 225 42"/><path class="arrow" d="M 445 42 L 490 42"/>
+    <rect class="box-added" x="225" y="110" width="350" height="44" rx="6"/><text x="235" y="128">Identifiers differ: apply the snapshot</text><text class="caption" x="235" y="145">compared with dataSource.snapshot()</text>
+    <rect class="box-added" x="610" y="110" width="380" height="44" rx="6"/><text x="620" y="128">Same identifier, other value: refresh the row</text><text class="caption" x="620" y="145">after the snapshot, by its new row</text>
+    <path class="arrow" d="M 560 64 L 420 110"/><path class="arrow" d="M 650 64 L 780 110"/>
+    <rect class="box-kept" x="225" y="190" width="350" height="34" rx="6"/><text class="caption" x="235" y="211">first time: reload</text>
+    <rect class="box-kept" x="225" y="230" width="350" height="34" rx="6"/><text class="caption" x="235" y="251">otherwise: differences, zero duration</text>
+    <rect class="box-kept" x="225" y="270" width="350" height="34" rx="6"/><text class="caption" x="235" y="291">withAppKitAnimation: differences, animated</text>
+    <rect class="box-kept" x="610" y="190" width="380" height="34" rx="6"/><text class="caption" x="620" y="211">AppKit table: reloadData(forRowIndexes:)</text>
+    <rect class="box-kept" x="610" y="230" width="380" height="34" rx="6"/><text class="caption" x="620" y="251">AppKitPlus: reconfigureRows(at:)</text>
+    <rect class="box-kept" x="610" y="270" width="380" height="34" rx="6"/><text class="caption" x="620" y="291">collection view: reloadItems, then select again</text>
+    <path class="arrow" d="M 400 154 L 400 190"/><path class="arrow" d="M 800 154 L 800 190"/>
+    <rect class="box-changed" x="225" y="326" width="350" height="44" rx="6"/><text x="235" y="344">RowSelectionSynchronizer</text><text class="caption" x="235" y="361">rows it lost are not the user's doing</text>
+    <path class="arrow" d="M 400 304 L 400 326"/>
+  </svg>
+  </div>
+  <p class="figure-caption">模型变化之后，列表怎样更新。</p>
+
+  <div class="figure">
+  <svg viewBox="0 0 1000 200" role="img" aria-label="How an item is validated">
+    <rect class="box-kept" x="10" y="20" width="200" height="44" rx="6"/><text x="20" y="38">NSMenu / NSToolbar</text><text class="caption" x="20" y="55">asks whether an item is enabled</text>
+    <rect class="box-changed" x="255" y="20" width="230" height="44" rx="6"/><text x="265" y="38">TargetActionProxy</text><text class="caption" x="265" y="55">validateMenuItem(_:)</text>
+    <rect class="box-added" x="530" y="20" width="210" height="44" rx="6"/><text x="540" y="38">EnabledCondition</text><text class="caption" x="540" y="55">says no: disabled</text>
+    <rect class="box-kept" x="785" y="20" width="205" height="44" rx="6"/><text x="795" y="38">Original receiver</text><text class="caption" x="795" y="55">sees the original action</text>
+    <path class="arrow" d="M 210 42 L 255 42"/><path class="arrow" d="M 485 42 L 530 42"/><path class="arrow" d="M 740 42 L 785 42"/>
+    <rect class="box-added" x="10" y="120" width="430" height="44" rx="6"/><text x="20" y="138">State read by bind(isEnabled:) changes</text><text class="caption" x="20" y="155">observe</text>
+    <rect class="box-kept" x="530" y="120" width="210" height="44" rx="6"/><text x="540" y="147">item.isEnabled, at once</text>
+    <path class="arrow" d="M 440 142 L 530 142"/>
+  </svg>
+  </div>
+  <p class="figure-caption">系统来问一个项能不能点；下面一行是状态变化时的直接更新。</p>
+</section>
+
+<section id="interface">
+  <h2>界面原型图</h2>
+  <p>只有两个示例页是新界面。</p>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 480" role="img" aria-label="Lists example page wireframe">
+    <rect class="group" x="10" y="10" width="980" height="460" rx="10"/>
+    <text class="group-label" x="22" y="30">ListsViewController : XiblessViewController&lt;NSView&gt;</text>
+    <text class="caption" x="25" y="54">Table</text>
+    <rect class="box-added" x="25" y="62" width="950" height="222" rx="6"/>
+    <rect class="box-added" x="40" y="74" width="920" height="60" rx="6"/><text x="50" y="94">tableView</text><text class="caption" x="50" y="112">NSTableView in NSScrollView · data source made with items: model.fruits</text><text class="caption" x="50" y="126">Apples  3   ·   Bananas  7   ·   …</text>
+    <rect class="box-added" x="40" y="142" width="920" height="28" rx="6"/><text class="caption" x="50" y="160">Rows</text><text class="caption" x="610" y="160">[Add]  [Remove First]  [Shuffle]</text>
+    <rect class="box-added" x="40" y="176" width="920" height="28" rx="6"/><text class="caption" x="50" y="194">Contents</text><text class="caption" x="610" y="194">[Add One of Each]</text>
+    <rect class="box-added" x="40" y="210" width="920" height="28" rx="6"/><text class="caption" x="50" y="228">Animate</text><text class="caption" x="610" y="228">animatesSwitch : NSSwitch</text>
+    <rect class="box-added" x="40" y="244" width="920" height="28" rx="6"/><text class="caption" x="50" y="262">Selection</text><text class="caption" x="610" y="262">selectionLabel  [Select the Last]</text>
+    <text class="caption" x="25" y="306">Outline</text>
+    <rect class="box-added" x="25" y="314" width="950" height="144" rx="6"/>
+    <rect class="box-added" x="40" y="326" width="920" height="84" rx="6"/><text x="50" y="346">outlineView</text><text class="caption" x="50" y="364">NSOutlineView in NSScrollView · bind(snapshot:content:dataSource:)</text><text class="caption" x="50" y="382">▾ Shopping list  2   ·   Apples   ·   Bananas</text><text class="caption" x="50" y="400">▸ Done  0</text>
+    <rect class="box-added" x="40" y="418" width="920" height="28" rx="6"/><text class="caption" x="50" y="436">Items</text><text class="caption" x="610" y="436">[Add]  [Move to Done]</text>
+  </svg>
+  </div>
+  <p class="figure-caption">「Lists」示例页。</p>
+  <div class="figure">
+  <svg viewBox="0 0 1000 340" role="img" aria-label="Menus example page wireframe">
+    <rect class="group" x="10" y="10" width="980" height="320" rx="10"/>
+    <text class="group-label" x="22" y="30">MenusViewController : XiblessViewController&lt;NSView&gt;</text>
+    <text class="caption" x="25" y="54">Menu</text>
+    <rect class="box-added" x="25" y="62" width="950" height="116" rx="6"/>
+    <rect class="box-added" x="40" y="72" width="920" height="28" rx="6"/><text class="caption" x="50" y="90">Recent documents</text><text class="caption" x="500" y="90">recentButton : NSPopUpButton · menu: NSMenu(update:)</text>
+    <rect class="box-added" x="40" y="106" width="920" height="28" rx="6"/><text class="caption" x="50" y="124">Last opened</text><text class="caption" x="500" y="124">lastOpenedLabel : NSTextField</text>
+    <rect class="box-added" x="40" y="140" width="920" height="28" rx="6"/><text class="caption" x="50" y="158">Model</text><text class="caption" x="500" y="158">[Add a Document]  [Add One in 2 s]</text>
+    <text class="caption" x="25" y="198">Commands</text>
+    <rect class="box-added" x="25" y="206" width="950" height="114" rx="6"/>
+    <rect class="box-added" x="40" y="214" width="450" height="44" rx="6"/><text class="caption" x="50" y="232">Can save</text><text class="caption" x="50" y="248">canSaveSwitch : NSSwitch</text>
+    <rect class="box-added" x="510" y="214" width="450" height="44" rx="6"/><text class="caption" x="520" y="232">Commands</text><text class="caption" x="520" y="248">commandsButton · "Save": bind(isEnabled:)</text>
+    <rect class="box-added" x="40" y="266" width="450" height="44" rx="6"/><text class="caption" x="50" y="284">Busy</text><text class="caption" x="50" y="300">busyIndicator · bind(isAnimated:)  [Work for 2 s]</text>
+    <rect class="box-added" x="510" y="266" width="450" height="44" rx="6"/><text class="caption" x="520" y="284">Files</text><text class="caption" x="520" y="300">filesLabel  [Choose Files…] · NSOpenPanel(onChooseURLs:)</text>
+  </svg>
+  </div>
+  <p class="figure-caption">「Menus and commands」示例页；实际上「Commands」里四项各占一行。</p>
+  <div class="tree">
+  <ul>
+    <li><span class="node node-added">ListsViewController <span class="type">: XiblessViewController&lt;NSView&gt;</span></span>
+      <ul>
+        <li><span class="node node-added">FormSection "Table"</span>
+          <ul>
+            <li><span class="node node-added">tableView <span class="type">: NSTableView</span></span><span class="note">dataSource: NSTableViewDiffableDataSource(items: model.fruits)</span></li>
+            <li><span class="node node-added">FormRow "Rows"</span><span class="note">Add, Remove First, Shuffle: change model.fruits</span></li>
+            <li><span class="node node-added">FormRow "Contents"</span><span class="note">Add One of Each: changes the counts, not the identifiers</span></li>
+            <li><span class="node node-added">animatesSwitch <span class="type">: NSSwitch</span></span><span class="note">value: model.animatesChanges</span></li>
+            <li><span class="node node-added">selectionLabel <span class="type">: NSTextField</span></span><span class="note">value: model.selectedFruitID; Select the Last scrolls to it</span></li>
+          </ul>
+        </li>
+        <li><span class="node node-added">FormSection "Outline"</span>
+          <ul>
+            <li><span class="node node-added">outlineView <span class="type">: NSOutlineView</span></span><span class="note">bind(snapshot:content:dataSource:) from model.groups</span></li>
+            <li><span class="node node-added">FormRow "Items"</span><span class="note">Add, Move to Done: change model.groups</span></li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+    <li><span class="node node-added">MenusViewController <span class="type">: XiblessViewController&lt;NSView&gt;</span></span>
+      <ul>
+        <li><span class="node node-added">FormSection "Menu"</span>
+          <ul>
+            <li><span class="node node-added">recentButton <span class="type">: NSPopUpButton</span></span><span class="note">menu: NSMenu(update:) from model.recentDocuments</span></li>
+            <li><span class="node node-added">lastOpenedLabel <span class="type">: NSTextField</span></span><span class="note">value: model.lastOpenedDocument</span></li>
+            <li><span class="node node-added">FormRow "Model"</span><span class="note">Add a Document, Add One in 2 s: change model.recentDocuments</span></li>
+          </ul>
+        </li>
+        <li><span class="node node-added">FormSection "Commands"</span>
+          <ul>
+            <li><span class="node node-added">canSaveSwitch <span class="type">: NSSwitch</span></span><span class="note">value: model.canSave</span></li>
+            <li><span class="node node-added">commandsButton <span class="type">: NSPopUpButton</span></span><span class="note">its "Save" item: bind(isEnabled: model.canSave)</span></li>
+            <li><span class="node node-added">busyIndicator <span class="type">: NSProgressIndicator</span></span><span class="note">bind(isAnimated: model.isBusy)</span></li>
+            <li><span class="node node-added">filesLabel <span class="type">: NSTextField</span></span><span class="note">value: model.chosenFiles; Choose Files: sheet(isPresented:)</span></li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+  </div>
+  <p class="figure-caption">层级树：按包含关系逐级排。</p>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <p>源文件都在 <code>Sources/AppKitNavigation/</code> 下，测试在 <code>Tests/AppKitNavigationTests/</code> 下，示例在 <code>Examples/CaseStudies/AppKit/</code> 下。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Internal/ObservedRead.swift</code> · <code>observeRead(_:apply:)</code></td><td><span class="tag tag-added">新增</span></td><td>只订阅「读」的那一半，结果交给「做」的那一半</td><td>单元格读的状态不该触发列表更新</td><td class="numeric">1</td></tr>
+      <tr><td><code>Internal/ListContentUpdater.swift</code> · <code>ListContentUpdater</code></td><td><span class="tag tag-added">新增</span></td><td>比对标识与内容，决定应用快照还是只刷新行；存着各标识对应的元素</td><td>表格、集合视图、大纲共用</td><td class="numeric">1</td></tr>
+      <tr><td><code>Bindings/NSTableViewItems.swift</code> · <code>NSTableView</code></td><td><span class="tag tag-added">新增</span></td><td><code>bind(items:…)</code> 两个重载、<code>unbindItems()</code></td><td>主功能</td><td class="numeric">1</td></tr>
+      <tr><td>同上 · <code>NSTableViewDiffableDataSource</code></td><td><span class="tag tag-added">新增</span></td><td>带 <code>items:</code> 的构造器</td><td>单元格直接拿到元素</td><td class="numeric">1</td></tr>
+      <tr><td><code>Bindings/NSTableView.swift</code> · <code>NSTableView</code>、<code>RowSelectionSynchronizer</code></td><td><span class="tag tag-changed">修改</span></td><td>库更新列表时去掉的行不当成用户取消选中；四个 <code>bind(selection:…)</code> 加 <code>scrollsToSelection</code></td><td>与列表内容的绑定配合</td><td class="numeric">1</td></tr>
+      <tr><td><code>Bindings/NSCollectionViewItems.swift</code> · <code>NSCollectionView</code>、<code>NSCollectionViewDiffableDataSource</code></td><td><span class="tag tag-added">新增</span></td><td><code>bind(items:…)</code> 两个重载、<code>unbindItems()</code>、带 <code>items:</code> 的构造器；刷新后把选中补回来</td><td>集合视图</td><td class="numeric">2</td></tr>
+      <tr><td><code>Bindings/AppKitPlusDataSources.swift</code> · <code>NSTableView</code>、<code>NSTableViewDiffableReorderableDataSource</code></td><td><span class="tag tag-changed">修改</span></td><td>可拖动排序的数据源也有 <code>bind(items:…)</code> 与构造器</td><td>同上</td><td class="numeric">3</td></tr>
+      <tr><td>同上 · <code>NSOutlineView</code></td><td><span class="tag tag-changed">修改</span></td><td><code>bind(snapshot:content:dataSource:)</code>、不带 <code>content</code> 的重载；四个选中重载加 <code>scrollsToSelection</code></td><td>大纲</td><td class="numeric">3</td></tr>
+      <tr><td><code>Bindings/NSOutlineView.swift</code> · <code>NSOutlineView</code></td><td><span class="tag tag-changed">修改</span></td><td>记下展开绑定当前的集合，供快照绑定读取</td><td>两个绑定一起用时不用在快照里再标</td><td class="numeric">3</td></tr>
+      <tr><td><code>Package.swift</code>、<code>SwiftNavigation.xcworkspace</code> 的锁定文件</td><td><span class="tag tag-changed">修改</span></td><td>AppKitPlus-Release 下限提到 0.24.0，示例锁定的版本一起升</td><td><code>reconfigureRows(at:)</code></td><td class="numeric">3</td></tr>
+      <tr><td><code>Bindings/NSMenu.swift</code> · <code>NSMenu</code>、<code>MenuItemsPresenter</code></td><td><span class="tag tag-added">新增</span></td><td><code>init(title:update:)</code>、<code>bindItems(update:)</code>、<code>unbindItems()</code>；代理转发给 App 的代理</td><td>菜单内容</td><td class="numeric">4</td></tr>
+      <tr><td><code>Bindings/NSMenuItem.swift</code> · <code>NSMenuItem</code></td><td><span class="tag tag-changed">修改</span></td><td><code>init(title:keyEquivalent:handler:)</code>；<code>bind(isEnabled:)</code>、<code>unbindIsEnabled()</code></td><td>一行建菜单项；能不能点</td><td class="numeric">4、5</td></tr>
+      <tr><td><code>Bindings/NSToolbarItem.swift</code> · <code>NSToolbarItem</code></td><td><span class="tag tag-changed">修改</span></td><td><code>bind(isEnabled:)</code>、<code>unbindIsEnabled()</code></td><td>能不能点</td><td class="numeric">5</td></tr>
+      <tr><td><code>Internal/EnabledCondition.swift</code> · <code>EnabledCondition</code></td><td><span class="tag tag-added">新增</span></td><td>挂在项上的条件，代理校验时读它</td><td>菜单项与工具栏项共用</td><td class="numeric">5</td></tr>
+      <tr><td><code>Bindings/TargetActionProxy.swift</code> · <code>TargetActionProxy</code></td><td><span class="tag tag-changed">修改</span></td><td>校验先看 <code>EnabledCondition</code>；转问时暂时换回原来的动作与目标</td><td>能不能点；修 bug</td><td class="numeric">5</td></tr>
+      <tr><td><code>Bindings/NSProgressIndicator.swift</code> · <code>NSProgressIndicator</code></td><td><span class="tag tag-changed">修改</span></td><td><code>bind(isAnimated:)</code> 收闭包的重载</td><td>只读状态</td><td class="numeric">6</td></tr>
+      <tr><td><code>Bindings/NSSaveOpenPanel.swift</code> · <code>NSSavePanel</code>、<code>NSOpenPanel</code></td><td><span class="tag tag-changed">修改</span></td><td><code>init(onChooseURL:)</code>、<code>init(onChooseURLs:)</code></td><td>选完直接回调</td><td class="numeric">6</td></tr>
+      <tr><td><code>TableItemsBindingTests.swift</code>、<code>TableSelectionBindingTests.swift</code></td><td><span class="tag tag-added">新增</span> <span class="tag tag-changed">修改</span></td><td>列表内容；与选中配合、滚到选中的行</td><td>覆盖步骤 1</td><td class="numeric">1</td></tr>
+      <tr><td><code>CollectionViewItemsBindingTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>集合视图的内容</td><td>覆盖步骤 2</td><td class="numeric">2</td></tr>
+      <tr><td><code>AppKitPlusDataSourceBindingTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>可拖动排序的表格、大纲的快照与展开</td><td>覆盖步骤 3</td><td class="numeric">3</td></tr>
+      <tr><td><code>MenuItemsBindingTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>菜单内容、代理转发、快捷键</td><td>覆盖步骤 4</td><td class="numeric">4</td></tr>
+      <tr><td><code>ItemValidationTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>能不能点；转问时动作是原来的</td><td>覆盖步骤 5</td><td class="numeric">5</td></tr>
+      <tr><td><code>NSProgressIndicatorTests.swift</code>、<code>PanelBindingTests.swift</code>、<code>OffMainThreadCancellationTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>两处补缺；新绑定在后台线程取消不崩溃</td><td>覆盖步骤 6 与各绑定的共同保证</td><td class="numeric">1–6</td></tr>
+      <tr><td><code>AppKit+ListsViewController.swift</code> · <code>ListsViewController</code></td><td><span class="tag tag-added">新增</span></td><td>「Lists」示例页</td><td>演示列表</td><td class="numeric">7</td></tr>
+      <tr><td><code>AppKit+MenusViewController.swift</code> · <code>MenusViewController</code></td><td><span class="tag tag-added">新增</span></td><td>「Menus and commands」示例页</td><td>演示其余三块</td><td class="numeric">7</td></tr>
+      <tr><td><code>AppKitCaseStudies.swift</code>、<code>Examples/Examples.xcodeproj</code></td><td><span class="tag tag-changed">修改</span></td><td>在「AppKit · Bindings」登记两页</td><td>出现在侧边栏</td><td class="numeric">7</td></tr>
+      <tr><td><code>Documentation.docc/AppKitNavigation.md</code></td><td><span class="tag tag-changed">修改</span></td><td>概述加列表与菜单一段，登记 <code>NSMenu</code>、三个数据源；写明工具栏怎样跟着校验走</td><td>新接口要能从首页找到</td><td class="numeric">7</td></tr>
+      <tr><td>引用 <code>bind(selection:…)</code> 的文档链接</td><td><span class="tag tag-changed">修改</span></td><td>方法名多了 <code>scrollsToSelection:</code>，链接跟着改</td><td>否则 DocC 报断链</td><td class="numeric">1、3</td></tr>
+      <tr><td><code>swift-navigation-bindings</code> skill（iCloud 的 <code>AgentInstructions/Global/Skills/</code>）</td><td><span class="tag tag-changed">修改</span></td><td>加列表、菜单、启用状态几节，常见错误表加几行</td><td>写 App 的 agent 靠它选接口</td><td class="numeric">7</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <h3>调用处</h3>
+  <p>PlugInKitHub 的列表，现在约 40 行的比对、应用、刷新和选回去，变成：</p>
+<pre><code>dataSource = <span class="token-type">NSTableViewDiffableDataSource</span>(
+  tableView: tableView,
+  items: { [<span class="token-keyword">unowned self</span>] <span class="token-keyword">in</span> viewModel.rows },
+  section: <span class="token-number">0</span>
+) { [<span class="token-keyword">unowned self</span>] tableView, column, row, item <span class="token-keyword">in</span>
+  makeCell(for: item, in: tableView)
+}
+tableView.bind(
+  selection: $viewModel.selection, dataSource: dataSource, scrollsToSelection: <span class="token-keyword">true</span>
+)</code></pre>
+  <p>大纲与菜单：</p>
+<pre><code>outlineView.bind(
+  snapshot: { [<span class="token-keyword">unowned self</span>] <span class="token-keyword">in</span>
+    <span class="token-keyword">var</span> snapshot = <span class="token-type">NSDiffableDataSourceSectionSnapshot</span>&lt;<span class="token-type">Item</span>&gt;()
+    <span class="token-keyword">for</span> section <span class="token-keyword">in</span> viewModel.sections {
+      snapshot.append([.section(section.source)])
+      snapshot.append(section.rows.map { .job($0.id) }, to: .section(section.source))
+    }
+    <span class="token-keyword">return</span> snapshot
+  },
+  content: { [<span class="token-keyword">unowned self</span>] item <span class="token-keyword">in</span> viewModel.content(of: item) },
+  dataSource: dataSource
+)
+
+statusItem.menu = <span class="token-type">NSMenu</span> { [<span class="token-keyword">unowned self</span>] menu <span class="token-keyword">in</span>
+  <span class="token-keyword">for</span> event <span class="token-keyword">in</span> guardModel.recentEvents {
+    menu.addItem(<span class="token-type">NSMenuItem</span>(title: event.shortCommand) { [<span class="token-keyword">unowned self</span>] _ <span class="token-keyword">in</span> show(event) })
+  }
+  <span class="token-keyword">let</span> resetItem = <span class="token-type">NSMenuItem</span>(title: <span class="token-string">"Reset"</span>) { [<span class="token-keyword">unowned self</span>] _ <span class="token-keyword">in</span> guardModel.reset() }
+  resetItem.bind(isEnabled: { [<span class="token-keyword">unowned self</span>] <span class="token-keyword">in</span> guardModel.canReset })
+  menu.addItem(resetItem)
+}</code></pre>
+
+  <details>
+    <summary>公开接口</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">extension</span> <span class="token-type">NSTableView</span> {
+  @discardableResult
+  <span class="token-keyword">public func</span> bind&lt;<span class="token-type">SectionIdentifier</span>, <span class="token-type">Items</span>: <span class="token-type">Collection</span>&gt;(
+    items: <span class="token-keyword">@escaping</span> () -&gt; <span class="token-type">Items</span>,
+    section: <span class="token-type">SectionIdentifier</span>,
+    dataSource: <span class="token-type">NSTableViewDiffableDataSource</span>&lt;<span class="token-type">SectionIdentifier</span>, <span class="token-type">Items</span>.<span class="token-type">Element</span>.<span class="token-type">ID</span>&gt;,
+    animatingDifferences: <span class="token-type">Bool</span> = <span class="token-keyword">false</span>
+  ) -&gt; <span class="token-type">ObserveToken</span> <span class="token-keyword">where</span> <span class="token-type">Items</span>.<span class="token-type">Element</span>: <span class="token-type">Identifiable</span> &amp; <span class="token-type">Equatable</span>
+
+  @discardableResult
+  <span class="token-keyword">public func</span> bind&lt;<span class="token-type">SectionIdentifier</span>, <span class="token-type">Items</span>: <span class="token-type">Collection</span>, <span class="token-type">ItemIdentifier</span>&gt;(
+    items: <span class="token-keyword">@escaping</span> () -&gt; <span class="token-type">Items</span>,
+    id: <span class="token-type">KeyPath</span>&lt;<span class="token-type">Items</span>.<span class="token-type">Element</span>, <span class="token-type">ItemIdentifier</span>&gt;,
+    section: <span class="token-type">SectionIdentifier</span>,
+    dataSource: <span class="token-type">NSTableViewDiffableDataSource</span>&lt;<span class="token-type">SectionIdentifier</span>, <span class="token-type">ItemIdentifier</span>&gt;,
+    animatingDifferences: <span class="token-type">Bool</span> = <span class="token-keyword">false</span>
+  ) -&gt; <span class="token-type">ObserveToken</span> <span class="token-keyword">where</span> <span class="token-type">Items</span>.<span class="token-type">Element</span>: <span class="token-type">Equatable</span>
+
+  <span class="token-keyword">public func</span> unbindItems()
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">NSTableViewDiffableDataSource</span> {
+  <span class="token-keyword">public convenience init</span>&lt;<span class="token-type">Items</span>: <span class="token-type">Collection</span>&gt;(
+    tableView: <span class="token-type">NSTableView</span>,
+    items: <span class="token-keyword">@escaping</span> () -&gt; <span class="token-type">Items</span>,
+    section: <span class="token-type">SectionIdentifierType</span>,
+    animatingDifferences: <span class="token-type">Bool</span> = <span class="token-keyword">false</span>,
+    cellProvider: <span class="token-keyword">@escaping</span> (
+      _ tableView: <span class="token-type">NSTableView</span>, _ tableColumn: <span class="token-type">NSTableColumn</span>, _ row: <span class="token-type">Int</span>, _ item: <span class="token-type">Items</span>.<span class="token-type">Element</span>
+    ) -&gt; <span class="token-type">NSView</span>
+  ) <span class="token-keyword">where</span> <span class="token-type">Items</span>.<span class="token-type">Element</span>: <span class="token-type">Identifiable</span> &amp; <span class="token-type">Equatable</span>, <span class="token-type">Items</span>.<span class="token-type">Element</span>.<span class="token-type">ID</span> == <span class="token-type">ItemIdentifierType</span>
+}
+
+<span class="token-comment">// NSCollectionView and NSCollectionViewDiffableDataSource: the same, with `itemProvider:`.</span>
+<span class="token-comment">// With the AppKitPlus trait, NSTableViewDiffableReorderableDataSource: the same.</span>
+
+<span class="token-comment">// With the AppKitPlus trait:</span>
+<span class="token-keyword">extension</span> <span class="token-type">NSOutlineView</span> {
+  @discardableResult
+  <span class="token-keyword">public func</span> bind&lt;<span class="token-type">ItemIdentifier</span>: <span class="token-type">Hashable</span> &amp; <span class="token-type">Sendable</span>, <span class="token-type">Content</span>: <span class="token-type">Equatable</span>&gt;(
+    snapshot: <span class="token-keyword">@escaping</span> () -&gt; <span class="token-type">NSDiffableDataSourceSectionSnapshot</span>&lt;<span class="token-type">ItemIdentifier</span>&gt;,
+    content: <span class="token-keyword">@escaping</span> (<span class="token-type">ItemIdentifier</span>) -&gt; <span class="token-type">Content</span>,
+    dataSource: <span class="token-type">NSOutlineViewDiffableDataSource</span>&lt;<span class="token-type">ItemIdentifier</span>&gt;,
+    animatingDifferences: <span class="token-type">Bool</span> = <span class="token-keyword">false</span>
+  ) -&gt; <span class="token-type">ObserveToken</span>
+
+  <span class="token-comment">// The same without `content:`, for items that never change what they show.</span>
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">NSMenu</span> {
+  <span class="token-keyword">public convenience init</span>(title: <span class="token-type">String</span> = <span class="token-string">""</span>, update: <span class="token-keyword">@escaping</span> (_ menu: <span class="token-type">NSMenu</span>) -&gt; <span class="token-type">Void</span>)
+  @discardableResult
+  <span class="token-keyword">public func</span> bindItems(update: <span class="token-keyword">@escaping</span> (_ menu: <span class="token-type">NSMenu</span>) -&gt; <span class="token-type">Void</span>) -&gt; <span class="token-type">ObserveToken</span>
+  <span class="token-keyword">public func</span> unbindItems()
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">NSMenuItem</span> {
+  <span class="token-keyword">public convenience init</span>(
+    title: <span class="token-type">String</span>, keyEquivalent: <span class="token-type">String</span> = <span class="token-string">""</span>, handler: <span class="token-keyword">@escaping</span> (_ menuItem: <span class="token-type">NSMenuItem</span>) -&gt; <span class="token-type">Void</span>
+  )
+  @discardableResult
+  <span class="token-keyword">public func</span> bind(isEnabled: <span class="token-keyword">@escaping</span> () -&gt; <span class="token-type">Bool</span>) -&gt; <span class="token-type">ObserveToken</span>
+  <span class="token-keyword">public func</span> unbindIsEnabled()
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">NSToolbarItem</span> {
+  @discardableResult
+  <span class="token-keyword">public func</span> bind(isEnabled: <span class="token-keyword">@escaping</span> () -&gt; <span class="token-type">Bool</span>) -&gt; <span class="token-type">ObserveToken</span>
+  <span class="token-keyword">public func</span> unbindIsEnabled()
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">NSProgressIndicator</span> {
+  @discardableResult
+  <span class="token-keyword">public func</span> bind(isAnimated: <span class="token-keyword">@escaping</span> () -&gt; <span class="token-type">Bool</span>) -&gt; <span class="token-type">ObserveToken</span>
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">NSSavePanel</span> {
+  <span class="token-keyword">public convenience init</span>(onChooseURL: <span class="token-keyword">@escaping</span> (_ url: <span class="token-type">URL</span>) -&gt; <span class="token-type">Void</span>)
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">NSOpenPanel</span> {
+  <span class="token-keyword">public convenience init</span>(onChooseURLs: <span class="token-keyword">@escaping</span> (_ urls: [<span class="token-type">URL</span>]) -&gt; <span class="token-type">Void</span>)
+}</code></pre>
+      <p>所有 <code>bind(selection:…)</code>（表格与大纲的八个重载）在末尾加 <code>scrollsToSelection: Bool = false</code>。</p>
+    </div>
+  </details>
+  <details>
+    <summary>只订阅读的那一半</summary>
+    <div class="details-body">
+<pre><code><span class="token-comment">/// Calls `apply` with what `read` returns, now and each time observable state that `read` accessed</span>
+<span class="token-comment">/// has changed. What `apply` accesses is not observed.</span>
+@<span class="token-type">MainActor</span>
+<span class="token-keyword">func</span> observeRead&lt;<span class="token-type">Value</span>&gt;(
+  _ read: <span class="token-keyword">@escaping</span> @<span class="token-type">MainActor</span> () -&gt; <span class="token-type">Value</span>,
+  apply: <span class="token-keyword">@escaping</span> @<span class="token-type">MainActor</span> (_ value: <span class="token-type">Value</span>, _ transaction: <span class="token-type">UITransaction</span>) -&gt; <span class="token-type">Void</span>
+) -&gt; <span class="token-type">ObserveToken</span></code></pre>
+      <p>跟踪用 <code>withPerceptionTracking</code>（关掉 <code>Perception</code> trait 时用 <code>withObservationTracking</code>），变化后与 <code>observe</code> 一样在主队列上带着当时的 <code>UITransaction</code> 重跑。它不往宿主上挂 token，由各绑定自己存；菜单每次打开都重新订阅，不会越积越多。</p>
+    </div>
+  </details>
+  <details>
+    <summary>应用快照的三种走法</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>数据源</th><th>第一次</th><th>看不到动画</th><th>带动画</th></tr></thead>
+        <tbody>
+          <tr><td>AppKit 的表格、集合视图，AppKitPlus 的表格</td><td><code>animatingDifferences: false</code></td><td><code>true</code>，放在时长为 0、不允许隐式动画的 <code>NSAnimationContext</code> 里</td><td><code>true</code></td></tr>
+          <tr><td>AppKitPlus 的大纲</td><td><code>false</code></td><td><code>false</code></td><td><code>true</code></td></tr>
+        </tbody>
+      </table>
+      </div>
+      <ul>
+        <li>「第一次」指数据源还是空的。</li>
+        <li>该不该应用，拿新标识与 <code>dataSource.snapshot()</code> 比，不与自己上次给的比：用户拖动排序之后，数据源可能已经是新顺序了。大纲比标识、层级和展开的集合。</li>
+        <li>带动画：这次改动的 <code>UITransaction</code> 有动画，或者 <code>animatingDifferences</code> 为真而事务没有禁用动画。</li>
+        <li>先应用快照，再按新的行号刷新内容变了的行。委托实现了 <code>tableView(_:heightOfRow:)</code> 时，另外通知行高变了；自动行高由 AppKit 自己重新量。</li>
+        <li>AppKitPlus 的行用 <code>reconfigureRows(at:)</code> 刷新，它要求同一个条目始终用同一种单元格；换种类就要换标识，写进文档。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>选中绑定怎样分辨是谁改的</summary>
+    <div class="details-body">
+      <p>列表绑定更新期间在表格上立一个标记。<code>RowSelectionSynchronizer</code> 收到选中变化时，标记立着且表格允许空选区，就不写回，只登记「下一轮 run loop 重新比对」，走现在整表重载后的同一条路。</p>
+      <p><code>scrollsToSelection</code>：重新选中时，拿这次选中的标识减去之前已经选中的，有多出来的才滚到第一个。用户点选时标识已经记下，恢复选中时标识没有变，两种都不会滚。</p>
+    </div>
+  </details>
+  <details>
+    <summary>菜单与能不能点</summary>
+    <div class="details-body">
+      <p><code>MenuItemsPresenter</code> 是菜单的代理，由 token 持有，token 挂在菜单上。</p>
+      <ul>
+        <li>填一次：清空菜单，在 <code>observeRead</code> 的「读」里调用闭包。状态变化、<code>menuNeedsUpdate(_:)</code> 都走这里，后者先取消上一次的订阅。</li>
+        <li>状态变化的重填总在主队列上，晚于选中项的动作。</li>
+        <li>App 原来的代理弱引用着，其余消息照 <code>CollectionViewDelegateProxy</code> 的办法转发；用 KVO 看 <code>delegate</code>，App 换了新代理就把它接过来放到后面。App 的代理自己也实现 <code>menuNeedsUpdate(_:)</code> 时，先调用它，再填。</li>
+      </ul>
+      <p><code>EnabledCondition</code> 挂在项上，存着闭包。<code>bind(isEnabled:)</code> 做两件事：</p>
+      <ul>
+        <li>在 <code>observe</code> 里把结果设给 <code>isEnabled</code>，状态一变界面就变。</li>
+        <li>项已经有动作、又没有子菜单时，装上 <code>TargetActionProxy</code>，系统来校验时先看条件。还没有动作的，等 <code>addAction</code> 装上代理后一样会看。</li>
+      </ul>
+      <p>转问原来的接收者时，暂时把 <code>action</code>、<code>target</code> 换回原来的；<code>NSMenuItem</code> 与 <code>NSToolbarItem</code> 都这样做。</p>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>前期调研</h2>
+  <h3>小实验</h3>
+  <p>一次性程序在 <code>/tmp/spikes/ListsAndMenus</code>；macOS 26.6.2 虚拟机与 macOS 27.2.1 上结论相同，另有说明的除外。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>问题</th><th>结论</th><th>证据</th></tr></thead>
+    <tbody>
+      <tr><td>AppKit 表格怎样更新才不丢东西</td><td><code>animatingDifferences: false</code> 丢选中、丢编辑、重建所有单元格，哪怕快照一样；放在时长为 0 的动画里用 <code>true</code>，三样都在，也看不到动画</td><td><code>Table</code> 场景 1 到 5</td></tr>
+      <tr><td>差异更新会不会更慢</td><td>不会，除非整个打乱。5000 行里加一行 5 毫秒对 11 毫秒，筛到 50 行 9 对 9，整个倒过来 30 对 12</td><td><code>Table</code> 的 <code>timing</code> 几行</td></tr>
+      <tr><td>刷新一行内容用哪个办法</td><td><code>reloadData(forRowIndexes:columnIndexes:)</code> 沿用原单元格、不动选中，只结束这一行自己的编辑，自动行高会重新量；快照的 <code>reloadItems</code> 会换掉单元格。AppKitPlus 的 <code>reconfigureRows(at:)</code> 连编辑也留着</td><td><code>Table</code> 场景 7 到 9，<code>Heights</code>，<code>Outline</code> 场景 7</td></tr>
+      <tr><td>集合视图</td><td>与表格一样，时长为 0 的差异更新什么都不丢；刷新内容只有 <code>reloadItems</code>，会换掉单元格并丢掉它的选中</td><td><code>Collection</code> 场景 1 到 5</td></tr>
+      <tr><td>AppKitPlus 的大纲</td><td>与 AppKit 相反，「不带动画」保住选中、编辑、单元格和展开状态，「带动画」在动画结束时全丢；5000 项的标识与层级比对共 3 毫秒</td><td><code>Outline</code> 场景 1 到 13（0.29.0）</td></tr>
+      <tr><td>由代理填的菜单，快捷键管不管用</td><td>按键时系统不会来填。从没填过的菜单，快捷键在 26 上不起作用；填过一次就能用，但用的是上次填的内容</td><td><code>Keys</code></td></tr>
+      <tr><td>菜单打开着时换掉全部菜单项</td><td>可以，菜单当场变高变矮，主队列在菜单打开时照常运行</td><td><code>Open</code>、<code>Menu</code>，菜单窗口高度 232 变 352</td></tr>
+      <tr><td>选中菜单项的同时，它被换掉会怎样</td><td>动作照样送达，先 <code>menuDidClose</code> 再发动作；放到下一轮主队列再换，动作已经发完</td><td><code>Choose</code> 前三行</td></tr>
+      <tr><td>菜单的代理被 App 换掉能不能察觉</td><td>能，<code>NSMenu.delegate</code> 支持 KVO（键值观察）</td><td><code>Choose</code></td></tr>
+      <tr><td>校验时暂时换回原来的动作</td><td>可行，没有重入，App 在校验里改的标题和勾号都留着</td><td><code>Choose</code>，<code>saw ["copy:"], reentered 0</code></td></tr>
+      <tr><td>各种项的 <code>isEnabled</code> 会不会被校验改回去</td><td>有目标的菜单项、图标按钮式的工具栏项会；带子菜单的菜单项、用自定义视图的工具栏项、<code>NSMenuToolbarItem</code> 不会。工具栏分组整组设 <code>isEnabled</code> 就够，校验不改它</td><td><code>Menu</code>、<code>Choose</code> 后半段</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <details>
+    <summary>现有机制、AppKitPlus 与先例</summary>
+    <div class="details-body">
+      <ul>
+        <li>表格的选中绑定（<code>Bindings/NSTableView.swift</code>）靠选中变化的通知写回，每轮 run loop 再比对一次。单选时，条目被整表重载去掉后，标识留在绑定里；多选时从集合里移走。</li>
+        <li>大纲的展开绑定（<code>Bindings/NSOutlineView.swift:34</code>）要求新条目在快照里带上自己的展开状态。</li>
+        <li><code>TargetActionProxy</code>（<code>Bindings/TargetActionProxy.swift:269</code>）替菜单项和工具栏项回答校验，再转问原来的接收者。它把动作换成了自己的，却原样把这个项递给接收者，所以接收者读 <code>item.action</code> 得到的是代理的动作，<code>switch item.action</code> 全部落空。</li>
+        <li>面板的选择在 <code>appKitNavigationWriteConfirmedChoice()</code>（<code>Bindings/NSSaveOpenPanel.swift:116</code>）里写回，库弹出的 sheet 与 modal 都经过它。</li>
+        <li><code>observe {}</code> 里没法只订阅一半：<code>withObservationTracking</code> 的嵌套会把内层的访问并进外层，所以「读模型」和「更新列表」要分开，更新那一步得放在跟踪之外。</li>
+        <li>AppKitPlus 的 <code>NSTableView.reconfigureRows(at:)</code> 在原单元格上刷新行，0.24.0 起有；目前 trait 的版本下限是 0.21.0。它的大纲数据源「不带动画」时做的是不带动画的差异更新；「带动画」时，动画结束后会把整个大纲重载一次。</li>
+        <li>SwiftUI 的先例：<code>List(data) { row in }</code> 把数据和每行的内容一次给全，选中的条目从数据里消失后仍留在 <code>selection</code> 里；<code>fileImporter(isPresented:onCompletion:)</code> 选完直接回调。</li>
+        <li>下游没有用到的：表格的分区标题（<code>sectionHeaderViewProvider</code>）没有一处；集合视图的 diffable 数据源只有 PrivateSymbols 一处。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <p><strong>源码兼容性</strong>：纯新增，现有调用点不用改。两点例外情况：</p>
+  <ul>
+    <li>把 <code>tableView.bind(selection:row:itemIdentifier:)</code> 当函数值引用、不直接调用的，因为多了一个参数要改；下游没有这种用法。</li>
+    <li>开了 <code>AppKitPlus</code> trait 的使用方，AppKitPlus-Release 至少要 0.24.0。</li>
+  </ul>
+  <p>校验的修复会改变行为：给已有动作的菜单项或工具栏项加过闭包的 App，它的校验方法现在能认出原来的动作，该停用的会停用。</p>
+  <p><strong>下游影响</strong>：本仓库的 <code>AppKitNavigation</code>、它的测试和 macOS 示例。下游 App 改用新接口等 fork 发版后逐个项目做。</p>
+  <p><strong>文档与示例</strong>：发版说明要写列表、菜单的内容跟随模型；菜单项与工具栏项的启用状态；<code>AppKitPlus</code> trait 的最低版本提高；校验方法能认出原来的动作。</p>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <p>每一步都能单独构建通过。</p>
+  <details>
+    <summary>1. 表格的内容</summary>
+    <div class="details-body">
+      <ul>
+        <li>绑定时立刻显示现有的元素；增、删、移动之后行跟着变。</li>
+        <li>增删别的行时，选中、正在编辑的文字和没变的单元格都不动。</li>
+        <li>标识没变、元素变了，只重新配置那一行，单元格还是原来那个。</li>
+        <li>元素没变时，不应用快照，也不刷新行。</li>
+        <li>单元格读到的状态变了，不会让 <code>items</code> 闭包重跑。</li>
+        <li><code>withAppKitAnimation</code> 里的改动带动画，其余没有；<code>animatingDifferences: true</code> 时第一次仍没有。</li>
+        <li>标识重复时报出来，只留第一个。</li>
+        <li>委托给出的行高，在那一行内容变化后重新量。</li>
+        <li>用 <code>items:</code> 构造的数据源，单元格闭包收到最新的元素。</li>
+        <li>单选的行被筛掉，模型保留标识，行回来后再选上；多选的从集合里移走。</li>
+        <li>不允许空选区的表格，选中的行没了就写回改选的那一行。</li>
+        <li><code>scrollsToSelection</code> 打开时，模型选中的行滚进可见范围，晚些才出现的行也一样；用户点选、更新后恢复选中都不滚。</li>
+        <li>再绑一次换掉前一个；<code>unbindItems()</code> 之后不再跟随；后台线程取消 token 不崩溃；表格与数据源能释放。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>2. 集合视图的内容</summary>
+    <div class="details-body">
+      <ul>
+        <li>与步骤 1 的增、删、移动、内容变化、动画、重复标识相同。</li>
+        <li>内容变了的项如果选中着，刷新后仍选中，外观也是选中的；没有选中绑定时也一样。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>3. AppKitPlus 的表格与大纲</summary>
+    <div class="details-body">
+      <ul>
+        <li>可拖动排序的数据源与步骤 1 相同；用户拖动排序、模型跟着改之后，不重复应用快照。</li>
+        <li>大纲的增、删、移动不影响选中、编辑和展开。</li>
+        <li>用户折叠的组，下一次更新后仍折叠；新的组照快照里标的展开。</li>
+        <li>闭包给某个组标的展开变了，大纲跟着变。</li>
+        <li>与 <code>bind(expandedItems:)</code> 一起用时以它为准，新的组不用在快照里标。</li>
+        <li><code>content</code> 变了的条目原地刷新，正在编辑的文字留着；折叠着的组里的条目变了也不出错。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>4. 菜单的内容</summary>
+    <div class="details-body">
+      <ul>
+        <li>绑定时就填好，快捷键马上能用。</li>
+        <li>状态变了菜单跟着变，打开着也一样；打开前再填一次。</li>
+        <li>选中一项的同时状态变了，动作照样送达。</li>
+        <li>App 原有的代理收到打开、关闭和高亮；后设的代理也收到，菜单照常更新。</li>
+        <li>闭包里建的菜单项，按标题、快捷键和动作工作。</li>
+        <li><code>unbindItems()</code> 之后菜单项留着、不再更新，代理还给 App；菜单能释放。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>5. 能不能点</summary>
+    <div class="details-body">
+      <ul>
+        <li>条件变了，项立刻变；自动校验之后仍是这个结果。</li>
+        <li>只有闭包动作的项，条件为假时停用；先绑条件还是先加动作都一样。</li>
+        <li>有原来的接收者时，两边都同意才能点。</li>
+        <li>带子菜单的项停用后仍有子菜单；自定义视图的工具栏项停用时控件也停用；工具栏分组整组停用。</li>
+        <li>App 的校验方法读到的 <code>action</code>、<code>target</code> 是原来的，在里面改的标题与勾号留着。</li>
+        <li>取消绑定后，能不能点由原来的接收者决定。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>6. 转圈与存取面板</summary>
+    <div class="details-body">
+      <ul>
+        <li>闭包的结果变了，转圈开始或停止；与 <code>bind(value:)</code> 一起用时，转不转由它决定。</li>
+        <li>用户确认后收到选中的路径，早于 <code>onDismiss</code>；取消时不调用；与 <code>urls:</code> 绑定可以同时用。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>7. 示例与文档；8. 整体验证</summary>
+    <div class="details-body">
+      <ul>
+        <li>示例能编译；新接口在 DocC 首页能找到，生成时没有新的警告。</li>
+        <li>macOS 27 与 26.6 上跑全部 AppKit 测试（默认与 <code>AppKitPlus</code> 两种配置）；真实开关菜单、更新列表的小程序在两个系统上各跑一遍。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>下游 App 改用新接口</strong>：等 fork 发版后逐个项目做，先列清单。Machina 的各个列表最合适。</li>
+    <li><strong>AppKitPlus 的大纲带动画更新后整个重载</strong>：选中与编辑因此丢失，应在 AppKitPlus 里修；本库的选中绑定会把选中补回来，编辑补不回来。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>8 条，最近一条：Accepted</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-26</td><td>Created as Draft</td><td>用户要继续给 AppKitNavigation 加功能；计划内的后续项都要等发版，于是重新统计下游还在手写什么，排出四块</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>范围</td><td>用户选择四块放在一份提案里做，没有采用「先单独做列表」</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>可选工序</td><td>用了做小实验，没用独立方案对比、带验收</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>列表用差异更新，不用整表重载</td><td>小实验：整表重载会丢选中、编辑和单元格，差异更新不丢，也不更慢</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>0016 的非目标「列表的数据源」不冲突</td><td>那里否掉的是自己做数据源，这里是把模型接到现成的数据源上</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>菜单关着时也跟随状态</td><td>小实验：系统不会为快捷键来填菜单，关着不更新，快捷键就会用旧内容</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>大纲收快照，不收「子节点的 key path」</td><td>下游的树每层类型不同，用 key path 要先包一层统一的节点</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>Accepted</td><td>用户批准，开始实现；没用几步同时做、每步交给 subagent</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>

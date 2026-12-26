@@ -23,3 +23,4 @@
 | 0015 | [去掉 `WindowBackedContent` 的全部要求](0015-appkit-window-backed-content-marker.md) | Implemented |
 | 0016 | [AppKit 控件绑定第三批：列表的右键菜单、双击与多选，单选勾号，焦点，手势与数值](0016-appkit-list-and-focus-bindings.md) | Implemented |
 | 0017 | [由状态打开和关闭独立窗口](0017-appkit-standalone-windows.md) | Implemented |
+| draft | [列表与菜单的内容跟着模型走，补上启用状态、转圈与存取面板](draft-appkit-list-and-menu-contents.md) | Accepted |
