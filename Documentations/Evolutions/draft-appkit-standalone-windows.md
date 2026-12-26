@@ -49,7 +49,7 @@
   - SwiftUI 的 `WindowGroup(for:)` 一个值一个窗口，`openWindow(value:)` 遇到已经开着的就提到最前；`Window` 是全局唯一的窗口。两者都不提供「哪些窗口开着」的绑定。
   - RxAppKit 只有窗口的几个通知事件，没有开关窗口的接口。
 - **小实验**（`/tmp/spikes/StandaloneWindow`，一次性程序，macOS 26.6.2 虚拟机；macOS 27 上还没跑出结果，下面的结论在 27 上先当推测，动手前补上）：
-  - **小实验：窗口保留默认的 `isReleasedWhenClosed`，关掉会怎样** —— 做法：新建窗口、显示、`close()`、放掉引用；结论：崩溃，窗口交给 `NSWindowController` 管时不会；证据：`WindowProbe release` → `default isReleasedWhenClosed: true`，退出码 139；`WindowProbe releaseController` → 关了再开再关，退出码 0。
+  - **小实验：窗口保留默认的 `isReleasedWhenClosed`，关掉会怎样** —— 做法：新建窗口、显示、`close()`、放掉引用；结论：窗口被多释放一次，App 迟早崩溃，窗口交给 `NSWindowController` 管时不会；证据：`WindowProbe release` → `default isReleasedWhenClosed: true`，退出码 139；`WindowProbe releaseController` → 关了再开再关，退出码 0；`Facts` → 自己还持有一份的窗口关掉后已经不在了。
   - **小实验：App 退出时窗口发不发关闭通知** —— 做法：开三个窗口，其中一个最小化，再 `terminate`；结论：先发 `willTerminate`，再给每个窗口各发一次 `willClose`。不区分的话，退出时会把「哪些窗口开着」清空，App 就没法靠模型在下次启动时恢复；证据：`WindowProbe terminate`、`WindowProbe more` 的通知顺序。
   - **小实验：窗口的焦点变化能不能得知** —— 做法：切换窗口、挂 sheet、弹 popover、最小化、切到后台；结论：前台时每次变化都有 `didResignKey` 与 `didBecomeKey`，前一个窗口先收到；切到后台时也发 `didResignKey`。挂上 sheet 后父窗口不再是 key，弹 popover 时仍是。对带 sheet 的窗口调用 `makeKeyAndOrderFront`，键盘交给它的 sheet；对最小化的窗口调用，会把它还原。
   - **小实验：App 不在前台时把窗口提到最前** —— 结论：窗口排到前面，但没有任何通知，`isKeyWindow` 仍是 `false`；等 App 回到前台，它才成为 key 并发通知。
@@ -97,7 +97,7 @@ App 退出时系统会逐个关闭窗口。这不是用户在关窗，所以不�
 
 ### 修 `modal` 与 `modalSession`
 
-显示普通窗口之前，把 `isReleasedWhenClosed` 设成 `false`：窗口由库持有，AppKit 不该再释放一次。独立窗口和以窗口为内容的 `sheet` 同样处理。
+显示普通窗口之前，把 `isReleasedWhenClosed` 设成 `false`：窗口由库持有，AppKit 不该再释放一次。独立窗口同样处理。以窗口为内容的 `sheet` 没有这个问题（测试确认过），不改。
 
 ### 非目标
 
@@ -112,7 +112,7 @@ App 退出时系统会逐个关闭窗口。这不是用户在关窗，所以不�
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
 | `Sources/AppKitNavigation/Internal/WindowCloseObserver.swift` · `WindowCloseObserver` | 新增 | 窗口关闭并下屏后调用一次闭包；App 退出时不调用 | `modalSession` 与独立窗口共用 | 1 |
-| `Sources/AppKitNavigation/Navigation/WindowBackedContent.swift` · `NSWindow` | 修改 | 加 `appKitNavigationKeepWhenClosed()`，以普通窗口跑 `modal`、挂 `sheet` 之前调用 | 修崩溃 | 1 |
+| `Sources/AppKitNavigation/Navigation/WindowBackedContent.swift` · `NSWindow` | 修改 | 加 `appKitNavigationKeepWhenClosed()`，以普通窗口跑 `modal` 之前调用 | 修崩溃 | 1 |
 | `Sources/AppKitNavigation/Navigation/Modal.swift` · `ModalSessionStyle` | 修改 | 显示前同样调用；改用 `WindowCloseObserver`，删掉 `OneTimeObserver` | 修崩溃；共用关窗观察 | 1 |
 | `Sources/AppKitNavigation/Navigation/StandaloneWindowContent.swift` · `StandaloneWindowContent` | 新增 | 公开的标记协议，`NSWindow`、`NSWindowController` 遵循；internal 的 `PresentableStandaloneWindowContent` 写怎么显示、怎么关 | 一个泛型参数接受两种内容，又不接受 `NSAlert` | 2 |
 | `Sources/AppKitNavigation/Navigation/Window.swift` · `NSObject` | 新增 | `window(…)` 五个重载，`windows(items:…)` 四个重载 | 主功能 | 2、3 |
@@ -123,7 +123,8 @@ App 退出时系统会逐个关闭窗口。这不是用户在关窗，所以不�
 | `Sources/AppKitNavigation/Bindings/NSWindow.swift` · `NSWindow` | 新增 | `bind(focus:equals:)`、`bind(focus:)`、`unbindFocus()`，私有的 `WindowFocusObserver` | 焦点与提到最前 | 4 |
 | 同上 · `WindowFocusBatch` | 新增 | 一次打开几个窗口时，等都开了再看谁有焦点 | 状态指定的窗口不被后开的盖过 | 4 |
 | `Sources/AppKitNavigation/Internal/NotificationObserver.swift` · `NotificationObserver` | 修改 | 可以不限定发送者 | 要听任何窗口的焦点变化 | 4 |
-| `Tests/AppKitNavigationTests/ClosedWindowLifetimeTests.swift` | 新增 | 子进程里关掉默认设置的窗口、带着窗口退出 | 崩溃和退出只能在单独的进程里测 | 1、2 |
+| `Tests/AppKitNavigationTests/ClosedWindowLifetimeTests.swift` | 新增 | 默认设置的窗口关掉后，还持有它的人手里的窗口仍在 | 覆盖步骤 1、2 | 1、2 |
+| `Tests/AppKitNavigationTests/QuittingTests.swift` | 新增 | 在子进程里带着打开的、最小化的窗口退出 | 退出只能在单独的进程里测 | 2 |
 | `Tests/AppKitNavigationTests/StandaloneWindowTests.swift` | 新增 | 单个窗口的测试 | 覆盖步骤 2 | 2 |
 | `Tests/AppKitNavigationTests/WindowCollectionTests.swift` | 新增 | 一项一个窗口的测试 | 覆盖步骤 3 | 3 |
 | `Tests/AppKitNavigationTests/WindowFocusTests.swift` | 新增 | 焦点绑定的测试 | 覆盖步骤 4 | 4 |
@@ -360,7 +361,7 @@ extension RangeReplaceableCollection {
 
 ### 窗口有没有焦点
 
-- 判定：`isKeyWindow`，或者 `sheets` 里有一个有焦点。popover 出现时窗口仍是 key，不用另外处理。
+- 判定：`isKeyWindow`，或者 `sheets` 里有一个有焦点。popover 出现时窗口仍是 key，不用另外处理。sheet 出现的一瞬间，父窗口已经报告失去焦点，`NSApp.keyWindow` 也已是 sheet，sheet 自己的 `isKeyWindow` 却还是 `false`，所以还要看 `NSApp.keyWindow` 是不是它，否则状态会闪一下 `nil`。
 - 任何窗口发出 `didBecomeKey`、`didResignKey` 时重新判定，变了才写。`didResignKey` 先到，写回 `nil` 时只在状态仍是自己的值才写，所以从一个绑定的窗口切到另一个，最后留下的是新窗口的值。
 - 状态变成自己的值时：窗口在屏上或已最小化，立刻 `makeKeyAndOrderFront(nil)`；否则用 `RunLoopWait.until` 等它显示，状态变走就取消。
 - App 不在前台时提到最前，不会成为 key。记下「在等 App 回到前台」；之后如果是别的窗口成为 key，把状态写回 `nil`。
@@ -386,7 +387,7 @@ extension RangeReplaceableCollection {
 
 1. **修 `modal` 与 `modalSession`，抽出关窗观察** —— `WindowCloseObserver`、`WindowBackedContent.swift`、`Modal.swift` 与测试
    - 行为：
-     - 用默认设置新建的窗口，经 `modal`、`modalSession` 或 `sheet` 弹出、由用户关掉后，不会被多释放。
+     - 用默认设置新建的窗口，经 `modal` 或 `modalSession` 弹出、由用户关掉后，不会被多释放。
      - 现有的 modal 与 sheet 测试照常通过。
 2. **单个窗口** —— `StandaloneWindowContent`、`window(…)` 五个重载、`StandaloneWindowStyle`、`Dismiss.swift` 与测试
    - 行为：

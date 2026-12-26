@@ -250,8 +250,8 @@
       @UIBinding var identifiers = [1, 2]
       var captured: NSObject? = NSObject()
       weak let releasedCapture = captured
-      let token = host.windows(items: $identifiers, id: \.self) { [captured] in
-        withExtendedLifetime(captured) { self.makeWindow(for: $0, log: log) }
+      let token = host.windows(items: $identifiers, id: \.self) { [captured] identifier in
+        withExtendedLifetime(captured) { self.makeWindow(for: identifier, log: log) }
       }
       captured = nil
       XCTAssertTrue(waitUntil { [1, 2].allSatisfy(log.isOpen) })

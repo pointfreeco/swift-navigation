@@ -273,7 +273,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <h3>退出时不清状态</h3>
   <p>App 退出时系统会逐个关闭窗口。这不是用户在关窗，所以不写回状态，也不调用 <code>onDismiss</code>。模型把「哪些窗口开着」存下来的 App，下次启动时状态有值，窗口自然重新打开；库不另做窗口恢复。</p>
   <h3>修 <code>modal</code> 与 <code>modalSession</code></h3>
-  <p>显示普通窗口之前，把 <code>isReleasedWhenClosed</code> 设成 <code>false</code>：窗口由库持有，AppKit 不该再释放一次。独立窗口和以窗口为内容的 <code>sheet</code> 同样处理。</p>
+  <p>显示普通窗口之前，把 <code>isReleasedWhenClosed</code> 设成 <code>false</code>：窗口由库持有，AppKit 不该再释放一次。独立窗口同样处理。以窗口为内容的 <code>sheet</code> 没有这个问题（测试确认过），不改。</p>
   <h3>非目标</h3>
   <ul>
     <li><strong>激活 App</strong>：菜单栏类 App 要先切换激活策略再激活，做法各不相同，由 App 自己在打开窗口时调用 <code>NSApp.activate()</code>。</li>
@@ -434,7 +434,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
     <tbody>
       <tr><td><code>Internal/WindowCloseObserver.swift</code> · <code>WindowCloseObserver</code></td><td><span class="tag tag-added">新增</span></td><td>窗口关闭并下屏后调用一次闭包；App 退出时不调用</td><td><code>modalSession</code> 与独立窗口共用</td><td class="numeric">1</td></tr>
-      <tr><td><code>Navigation/WindowBackedContent.swift</code> · <code>NSWindow</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>appKitNavigationKeepWhenClosed()</code>，以普通窗口跑 <code>modal</code>、挂 <code>sheet</code> 之前调用</td><td>修崩溃</td><td class="numeric">1</td></tr>
+      <tr><td><code>Navigation/WindowBackedContent.swift</code> · <code>NSWindow</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>appKitNavigationKeepWhenClosed()</code>，以普通窗口跑 <code>modal</code> 之前调用</td><td>修崩溃</td><td class="numeric">1</td></tr>
       <tr><td><code>Navigation/Modal.swift</code> · <code>ModalSessionStyle</code></td><td><span class="tag tag-changed">修改</span></td><td>显示前同样调用；改用 <code>WindowCloseObserver</code>，删掉 <code>OneTimeObserver</code></td><td>修崩溃；共用关窗观察</td><td class="numeric">1</td></tr>
       <tr><td><code>Navigation/StandaloneWindowContent.swift</code> · <code>StandaloneWindowContent</code></td><td><span class="tag tag-added">新增</span></td><td>公开的标记协议，<code>NSWindow</code>、<code>NSWindowController</code> 遵循；internal 的 <code>PresentableStandaloneWindowContent</code> 写怎么显示、怎么关</td><td>一个泛型参数接受两种内容，又不接受 <code>NSAlert</code></td><td class="numeric">2</td></tr>
       <tr><td><code>Navigation/Window.swift</code> · <code>NSObject</code></td><td><span class="tag tag-added">新增</span></td><td><code>window(…)</code> 五个重载，<code>windows(items:…)</code> 四个重载</td><td>主功能</td><td class="numeric">2、3</td></tr>
@@ -445,7 +445,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Bindings/NSWindow.swift</code> · <code>NSWindow</code></td><td><span class="tag tag-added">新增</span></td><td><code>bind(focus:equals:)</code>、<code>bind(focus:)</code>、<code>unbindFocus()</code>，私有的 <code>WindowFocusObserver</code></td><td>焦点与提到最前</td><td class="numeric">4</td></tr>
       <tr><td>同上 · <code>WindowFocusBatch</code></td><td><span class="tag tag-added">新增</span></td><td>一次打开几个窗口时，等都开了再看谁有焦点</td><td>状态指定的窗口不被后开的盖过</td><td class="numeric">4</td></tr>
       <tr><td><code>Internal/NotificationObserver.swift</code> · <code>NotificationObserver</code></td><td><span class="tag tag-changed">修改</span></td><td>可以不限定发送者</td><td>要听任何窗口的焦点变化</td><td class="numeric">4</td></tr>
-      <tr><td><code>ClosedWindowLifetimeTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>子进程里关掉默认设置的窗口、带着窗口退出</td><td>崩溃和退出只能在单独的进程里测</td><td class="numeric">1、2</td></tr>
+      <tr><td><code>ClosedWindowLifetimeTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>默认设置的窗口关掉后，还持有它的人手里的窗口仍在</td><td>覆盖步骤 1、2</td><td class="numeric">1、2</td></tr>
+      <tr><td><code>QuittingTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>在子进程里带着打开的、最小化的窗口退出</td><td>退出只能在单独的进程里测</td><td class="numeric">2</td></tr>
       <tr><td><code>StandaloneWindowTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>单个窗口的测试</td><td>覆盖步骤 2</td><td class="numeric">2</td></tr>
       <tr><td><code>WindowCollectionTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>一项一个窗口的测试</td><td>覆盖步骤 3</td><td class="numeric">3</td></tr>
       <tr><td><code>WindowFocusTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>焦点绑定的测试</td><td>覆盖步骤 4</td><td class="numeric">4</td></tr>
@@ -582,7 +583,7 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
     <summary>窗口有没有焦点</summary>
     <div class="details-body">
       <ul>
-        <li>判定：<code>isKeyWindow</code>，或者 <code>sheets</code> 里有一个有焦点。popover 出现时窗口仍是 key，不用另外处理。</li>
+        <li>判定：<code>isKeyWindow</code>，或者 <code>sheets</code> 里有一个有焦点。popover 出现时窗口仍是 key，不用另外处理。sheet 出现的一瞬间，父窗口已经报告失去焦点，<code>NSApp.keyWindow</code> 也已是 sheet，sheet 自己的 <code>isKeyWindow</code> 却还是 <code>false</code>，所以还要看 <code>NSApp.keyWindow</code> 是不是它，否则状态会闪一下 <code>nil</code>。</li>
         <li>任何窗口发出 <code>didBecomeKey</code>、<code>didResignKey</code> 时重新判定，变了才写。<code>didResignKey</code> 先到，写回 <code>nil</code> 时只在状态仍是自己的值才写，所以从一个绑定的窗口切到另一个，最后留下的是新窗口的值。</li>
         <li>状态变成自己的值时：窗口在屏上或已最小化，立刻 <code>makeKeyAndOrderFront(nil)</code>；否则用 <code>RunLoopWait.until</code> 等它显示，状态变走就取消。</li>
         <li>App 不在前台时提到最前，不会成为 key。记下「在等 App 回到前台」；之后如果是别的窗口成为 key，把状态写回 <code>nil</code>。</li>
@@ -601,7 +602,7 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
   <table>
     <thead><tr><th>问题</th><th>结论</th><th>证据</th></tr></thead>
     <tbody>
-      <tr><td>窗口保留默认的 <code>isReleasedWhenClosed</code>，关掉会怎样</td><td>崩溃；窗口交给 <code>NSWindowController</code> 管时不会</td><td><code>WindowProbe release</code> 退出码 139；<code>releaseController</code> 关了再开再关，退出码 0</td></tr>
+      <tr><td>窗口保留默认的 <code>isReleasedWhenClosed</code>，关掉会怎样</td><td>窗口被多释放一次，App 迟早崩溃；窗口交给 <code>NSWindowController</code> 管时不会</td><td><code>WindowProbe release</code> 退出码 139；<code>releaseController</code> 关了再开再关，退出码 0</td></tr>
       <tr><td>App 退出时窗口发不发关闭通知</td><td>先发 <code>willTerminate</code>，再给每个窗口各发一次 <code>willClose</code>。不区分的话，退出时会把「哪些窗口开着」清空，App 就没法靠模型在下次启动时恢复</td><td><code>WindowProbe terminate</code>、<code>more</code> 的通知顺序</td></tr>
       <tr><td>窗口的焦点变化能不能得知</td><td>前台时每次变化都有 <code>didResignKey</code> 与 <code>didBecomeKey</code>，前一个窗口先收到；切到后台时也发 <code>didResignKey</code>。挂上 sheet 后父窗口不再是 key，弹 popover 时仍是。对带 sheet 的窗口调用 <code>makeKeyAndOrderFront</code>，键盘交给它的 sheet；对最小化的窗口调用，会把它还原</td><td><code>WindowProbe key</code></td></tr>
       <tr><td>App 不在前台时把窗口提到最前</td><td>窗口排到前面，但没有任何通知，<code>isKeyWindow</code> 仍是 <code>false</code>；等 App 回到前台，它才成为 key 并发通知</td><td><code>WindowProbe key</code></td></tr>
@@ -646,7 +647,7 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
     <div class="details-body">
       <p><code>WindowCloseObserver</code>、<code>WindowBackedContent.swift</code>、<code>Modal.swift</code> 与测试。</p>
       <ul>
-        <li>用默认设置新建的窗口，经 <code>modal</code>、<code>modalSession</code> 或 <code>sheet</code> 弹出、由用户关掉后，不会被多释放。</li>
+        <li>用默认设置新建的窗口，经 <code>modal</code> 或 <code>modalSession</code> 弹出、由用户关掉后，不会被多释放。</li>
         <li>现有的 modal 与 sheet 测试照常通过。</li>
       </ul>
     </div>

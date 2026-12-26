@@ -7,7 +7,7 @@
   ///
   /// The process that runs the tests is not the active app, so AppKit gives none of its windows the
   /// keyboard. ``KeyboardFocus`` stands in for that part: it decides which window is the key window
-  /// and posts the notifications AppKit posts, in the order it posts them in.
+  /// and posts the notifications AppKit posts, with everything in the state AppKit has it in then.
   final class WindowFocusTests: XCTestCase {
     private enum Pane: Hashable {
       case library
@@ -19,7 +19,15 @@
       super.setUp()
       MainActor.assumeIsolated {
         _ = NSApplication.shared
+        KeyboardFocus.startStandingInForAppKit()
       }
+    }
+
+    override func tearDown() {
+      MainActor.assumeIsolated {
+        KeyboardFocus.stopStandingInForAppKit()
+      }
+      super.tearDown()
     }
 
     // MARK: - From the window to the state
@@ -81,18 +89,21 @@
       let library = makeWindow(focus)
       let sheet = makeWindow(focus)
       let activity = makeWindow(focus)
-      @UIBinding var focusedPane: Pane?
-      library.bind(focus: $focusedPane, equals: .library)
-      activity.bind(focus: $focusedPane, equals: .activity)
+      let model = FocusHistory<Pane>()
+      @UIBindable var bindableModel = model
+      library.bind(focus: $bindableModel.focused, equals: .library)
+      activity.bind(focus: $bindableModel.focused, equals: .activity)
       library.makeKeyAndOrderFront(nil)
       library.beginSheet(sheet) { _ in }
       XCTAssertTrue(waitUntil { library.attachedSheet === sheet }, "The sheet never appeared")
 
       focus.makeKey(sheet)
-      XCTAssertEqual(focusedPane, .library, "The sheet took the focus from its window")
+      XCTAssertEqual(
+        model.history, [.library], "The sheet took the focus from its window, if only for a moment"
+      )
 
       activity.makeKeyAndOrderFront(nil)
-      XCTAssertEqual(focusedPane, .activity)
+      XCTAssertEqual(model.focused, .activity)
 
       library.endSheet(sheet)
       XCTAssertTrue(waitUntil { library.attachedSheet == nil })
@@ -401,13 +412,59 @@
     }
   }
 
+  /// Records every value the focused window's state has had.
+  @Observable
+  private final class FocusHistory<Value> {
+    var focused: Value? {
+      didSet { history.append(focused) }
+    }
+    private(set) var history: [Value?] = []
+  }
+
   /// Decides which window is the key window in place of AppKit.
   @MainActor
   private final class KeyboardFocus {
+    /// The one whose key window `NSApplication` reports.
+    private static weak var current: KeyboardFocus?
+    private static var originalKeyWindowGetter: IMP?
+
     private(set) weak var keyWindow: NSWindow?
+    /// The window that knows it is the key window. While focus moves, the app already names the new
+    /// key window, but the window itself does not know yet.
+    fileprivate private(set) weak var informedKeyWindow: NSWindow?
     /// The window that is in front, which becomes the key window when the app becomes active.
     private(set) weak var frontWindow: NSWindow?
     private var isAppActive = true
+
+    init() {
+      Self.current = self
+    }
+
+    static func startStandingInForAppKit() {
+      guard
+        originalKeyWindowGetter == nil,
+        let getter = class_getInstanceMethod(
+          NSApplication.self, #selector(getter: NSApplication.keyWindow)
+        )
+      else { return }
+      let keyWindow: @convention(block) (NSApplication) -> NSWindow? = { _ in
+        MainActor.assumeIsolated { current?.keyWindow }
+      }
+      originalKeyWindowGetter = method_setImplementation(
+        getter, imp_implementationWithBlock(keyWindow)
+      )
+    }
+
+    static func stopStandingInForAppKit() {
+      guard
+        let originalGetter = originalKeyWindowGetter,
+        let getter = class_getInstanceMethod(
+          NSApplication.self, #selector(getter: NSApplication.keyWindow)
+        )
+      else { return }
+      method_setImplementation(getter, originalGetter)
+      originalKeyWindowGetter = nil
+    }
 
     func bringForward(_ window: NSWindow) {
       frontWindow = window
@@ -420,11 +477,13 @@
       let previousWindow = keyWindow
       guard previousWindow !== window else { return }
       keyWindow = window
+      informedKeyWindow = nil
       if let previousWindow {
         NotificationCenter.default.post(
           name: NSWindow.didResignKeyNotification, object: previousWindow
         )
       }
+      informedKeyWindow = window
       if let window {
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
       }
@@ -456,7 +515,7 @@
   private final class FocusableWindow: NSWindow {
     var keyboardFocus: KeyboardFocus?
 
-    override var isKeyWindow: Bool { keyboardFocus?.keyWindow === self }
+    override var isKeyWindow: Bool { keyboardFocus?.informedKeyWindow === self }
 
     override func makeKeyAndOrderFront(_ sender: Any?) {
       super.makeKeyAndOrderFront(sender)

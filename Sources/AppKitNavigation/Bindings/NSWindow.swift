@@ -119,7 +119,9 @@ extension NSWindow {
     fileprivate var hasFocus: Bool {
         // NB: A window whose sheet comes up stops being the key window, and asked to become it
         //     again, hands the keyboard to the sheet. A popover leaves its window the key window.
-        isKeyWindow || sheets.contains { $0.hasFocus }
+        //     The app names the sheet its key window before the sheet knows it is, which is when
+        //     the window reports that it no longer is.
+        isKeyWindow || sheets.contains { $0.hasFocus || $0 === NSApplication.shared.keyWindow }
     }
 }
 
