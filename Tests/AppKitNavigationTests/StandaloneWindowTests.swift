@@ -403,10 +403,14 @@
       let host = NSObject()
       weak var shownController: NSWindowController?
       @UIBinding var isPresented = true
-      host.window(isPresented: $isPresented) { [unowned self] in
-        let controller = NSWindowController(window: makeUnmanagedWindow())
-        shownController = controller
-        return controller
+      // NB: On macOS 27, showing a window leaves its controller in the autorelease pool, which for
+      //     a window opened right here would be drained only once the test has returned.
+      autoreleasepool {
+        _ = host.window(isPresented: $isPresented) { [unowned self] in
+          let controller = NSWindowController(window: makeUnmanagedWindow())
+          shownController = controller
+          return controller
+        }
       }
       XCTAssertTrue(
         waitUntil { shownController?.window?.isVisible == true }, "The window never opened"

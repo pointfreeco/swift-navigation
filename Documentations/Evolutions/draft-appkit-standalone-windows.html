@@ -756,7 +756,27 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>检查</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td>macOS 27.2.1 上的全部 AppKit 测试</td><td>默认 trait：Swift Testing 155 条、XCTest 161 条；<code>AppKitPlus</code> trait：160 条、184 条。除下面说的一条测试写法的问题外全部通过，另有 2 条合入前就有的已知问题</td></tr>
+      <tr><td>macOS 26.6.2 虚拟机</td><td>默认 trait：Swift Testing 155 条、XCTest 161 条全部通过；<code>AppKitPlus</code> trait 下与弹出、窗口有关的 80 条全部通过</td></tr>
+      <tr><td>真实窗口的检查：切换、挂 sheet、最小化、隐藏 App、切到别的 App、关闭</td><td>两个系统都正确</td></tr>
+      <tr><td>CaseStudies 的 macOS 版</td><td>编译通过</td></tr>
+      <tr><td>生成 DocC</td><td>新接口没有警告</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <ul>
+    <li>「控制器在窗口关闭后释放」这条测试在 macOS 27 上没过，原因在测试的写法：27 上显示窗口时，AppKit 会把控制器放进当前的自动释放池，测试方法里当场打开的窗口，要等方法返回才放掉。只用 AppKit、不经过库也一样；从 run loop 里打开，或放在自己的池里，关窗后立即释放。测试改成放在自己的池里。</li>
+    <li>两个旧 bug 的回归测试在旧代码上都失败过。</li>
+  </ul>
+  <p>没做的验证：</p>
+  <ul>
+    <li>示例页面没有人工点过：交互式操作要用户另外提出。</li>
+    <li>macOS 14、15 没有跑过。</li>
+  </ul>
 </section>
 
 <section id="follow-ups">
@@ -767,7 +787,7 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>10 条，最近一条：窗口关闭时，里面弹出的 sheet、popover 一起结束</summary>
+    <summary>11 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -783,6 +803,7 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
           <tr><td class="numeric">2026-12-26</td><td>Accepted</td><td>用户批准，开始实现。可选工序：各步按顺序在当前会话里做，不同时做、不交给 subagent</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>焦点变化不当场写，等同一处改动到达所有窗口后统一看一次</td><td>否了「只在 <code>windows(items:)</code> 打开几个窗口时合并」：分开绑定的窗口、点名已经开着的窗口，照样会被后开的盖过</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>窗口关闭时，里面弹出的 sheet、popover 一起结束</td><td>AppKit 只让它们下屏，不通知弹出者，状态会一直说还开着；popover 的问题 <code>main</code> 上就有，一并修</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>实现完成，待用户看过后收尾</td><td>用法写在各方法的文档注释与 DocC 首页，不另写使用指南与实现说明；没有新术语</td></tr>
         </tbody>
       </table>
       </div>
