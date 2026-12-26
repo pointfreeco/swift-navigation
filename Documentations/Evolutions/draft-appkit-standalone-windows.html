@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 由状态打开和关闭独立窗口</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 由状态打开和关闭独立窗口</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-26</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-appkit-standalone-windows.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">前期调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>给 AppKitNavigation 补上独立窗口：一个状态对应一个窗口，数组里每一项各开一个窗口，窗口是不是在最前也能绑定。模型里有值窗口就开着，值没了窗口就关，用户关窗时值自动清掉。App 可以删掉自己存窗口控制器、监听关闭通知、按标识查字典的代码。顺带修一个 bug：用 <code>modal</code>、<code>modalSession</code> 弹出普通窗口，用户关窗后 App 会崩溃。都是新增，现有调用不用改。</p>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <p>2026-12-26 搜了依赖本库的项目，独立窗口全靠手写，模型不知道哪个窗口开着：</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>手写的代码</th><th>例子</th></tr></thead>
+    <tbody>
+      <tr><td>一项一个窗口：按标识存字典，开过就提到最前，没开过就新建</td><td>XCOrganizer <code>XcodeActions/CommandLineLogWindowController.swift:128-147</code>（每个项目一个日志窗口）</td></tr>
+      <tr><td>同上，另外监听关闭通知，把字典里的那一项删掉</td><td>RuntimeViewer <code>Main/MainCoordinator.swift:212-230</code> 与 <code>NamingWordCloud/NamingWordCloudCoordinator.swift:40-68</code>（每个镜像一个词云窗口）</td></tr>
+      <tr><td>用数组存住窗口控制器，关窗时按对象身份移除</td><td>swift-disassembler 的 <code>PreviewApplicationDelegate.swift:9、49-52</code></td></tr>
+      <tr><td>单个窗口：可选属性存控制器，第一次打开时建，以后再显示</td><td>XCOrganizer <code>Settings/SettingsWindow.swift:16、69</code>；LaunchpadAwakener <code>ApplicationDelegate.swift:36、53</code>；Machina 的 9 个应用</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>两个后果：</p>
+  <ul>
+    <li>菜单项的勾号、按钮标题这类「窗口开着没有」的界面，没有状态可绑，只能各自再监听一遍通知。</li>
+    <li>已经开着时再点「打开」，这些 App 都会把窗口提到最前。只绑定开和关做不到：值没有变，什么都不会发生。</li>
+  </ul>
+  <p>库里最接近的是 <code>modalSession</code>，但它会挡住 App 其余窗口的输入，不能当普通窗口用。</p>
+  <div class="callout callout-warning">
+    <p class="callout-title">现有的 bug</p>
+    <p>在 <code>modal</code> 或 <code>modalSession</code> 的闭包里返回一个新建的 <code>NSWindow</code>，用户点关闭按钮后 App 会崩溃。这种窗口的 <code>isReleasedWhenClosed</code> 默认是 <code>true</code>，关闭时 AppKit 会多释放它一次。库的文档没提要关掉它，库自己的测试和示例都关掉了，所以一直没有发现。小实验复现的是不经过库的窗口；库里走的是同一条关闭路径，第 1 步先用测试确认。</p>
+  </div>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <h3>单个窗口</h3>
+  <p>任何 <code>NSObject</code>（应用代理、视图控制器、窗口控制器）都能调用 <code>window(isPresented:)</code> 或 <code>window(item:)</code>，形状与 <code>sheet</code>、<code>modal</code> 相同：</p>
+  <ul>
+    <li>状态有值时，用闭包返回的内容打开窗口并提到最前；变成 <code>false</code> 或 <code>nil</code> 时关掉。</li>
+    <li>用户关窗，先把状态清掉，窗口下屏之后调用 <code>onDismiss</code>。</li>
+    <li>换了标识，先关旧窗口，再开新窗口。</li>
+    <li>宿主释放时关掉窗口。取消返回的 token 只是不再跟随状态，窗口留到用户关闭。</li>
+    <li>闭包返回 <code>NSWindow</code> 或 <code>NSWindowController</code>，都由库持有到窗口关闭。用控制器时返回控制器本身，不要返回它的 <code>window</code>。</li>
+    <li>闭包每次打开都会调用。想保留上次的内容和滚动位置，就每次返回同一个对象。</li>
+    <li>由状态关窗时不问 <code>windowShouldClose(_:)</code>；用户点关闭按钮时照常问，窗口不肯关，状态就不变。</li>
+    <li>关窗之前先结束挂在它上面的 sheet，让 sheet 自己的状态也跟着清掉。</li>
+  </ul>
+  <h3>一项一个窗口</h3>
+  <p><code>windows(items:)</code> 绑定一个数组，数组里每一项各有一个窗口：</p>
+  <ul>
+    <li>加进一项就开一个窗口，删掉一项就关掉那一个，别的不动；只调换顺序什么都不发生。</li>
+    <li>用户关掉一个窗口，对应的那一项从数组里删掉，再用它的标识调用 <code>onDismiss</code>。</li>
+    <li>几项的标识相同，只开一个窗口；关掉它时这几项一起删。</li>
+    <li>值变了、标识没变的，窗口不重建。要跟着值变，就用传绑定的那个重载。</li>
+  </ul>
+  <h3>窗口的焦点</h3>
+  <p><code>NSWindow</code> 加上与 <code>NSView</code> 同名的 <code>bind(focus:equals:)</code> 与 <code>bind(focus:)</code>：</p>
+  <ul>
+    <li>窗口成为接收键盘输入的窗口时，写入对应的值；不再是时，写回 <code>nil</code>。挂在它上面的 sheet 接收输入时也算它有焦点。</li>
+    <li>状态变成对应的值时，把窗口提到最前，最小化的会还原。这就是「再次打开就提到最前」：模型里把那一项加进数组（已经在就不加），再把焦点设成它。</li>
+    <li>切到别的 App 时写回 <code>nil</code>，切回来再写入。所以从菜单栏图标里再次打开时，值一定有变化，窗口一定会被提到最前。</li>
+    <li>状态已经是对应的值、窗口还没显示的，等它显示时再给它焦点；焦点绑定本身不会打开窗口。</li>
+    <li>App 不在前台时，窗口先排到前面，等 App 回到前台才真正得到焦点；如果那时用户点的是别的窗口，就写回 <code>nil</code>。</li>
+    <li>把状态设成 <code>nil</code> 不会移动任何窗口。</li>
+  </ul>
+  <h3>退出时不清状态</h3>
+  <p>App 退出时系统会逐个关闭窗口。这不是用户在关窗，所以不写回状态，也不调用 <code>onDismiss</code>。模型把「哪些窗口开着」存下来的 App，下次启动时状态有值，窗口自然重新打开；库不另做窗口恢复。</p>
+  <h3>修 <code>modal</code> 与 <code>modalSession</code></h3>
+  <p>显示普通窗口之前，把 <code>isReleasedWhenClosed</code> 设成 <code>false</code>：窗口由库持有，AppKit 不该再释放一次。独立窗口同样处理。退出时不写回这一条，<code>modalSession</code> 也一起改。</p>
+  <h3>非目标</h3>
+  <ul>
+    <li><strong>激活 App</strong>：菜单栏类 App 要先切换激活策略再激活，做法各不相同，由 App 自己在打开窗口时调用 <code>NSApp.activate()</code>。</li>
+    <li><strong>窗口的位置、大小与层叠</strong>：<code>NSWindowController</code> 和 frame 自动保存已经管着，库不插手。</li>
+    <li><strong>系统的窗口恢复（<code>NSWindowRestoration</code>）</strong>：状态在模型里，恢复状态就恢复了窗口，再接一套会两边各开一个。</li>
+    <li><strong>文档窗口</strong>：由 <code>NSDocument</code> 管理。</li>
+    <li><strong><code>sheet</code>、<code>modal</code> 也接受 <code>NSWindowController</code></strong>：没有用例。</li>
+  </ul>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-removed"></i>删除</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 440" role="img" aria-label="What changes in AppKitNavigation">
+    <rect class="group" x="10" y="10" width="640" height="420" rx="10"/>
+    <text class="group-label" x="22" y="30">Navigation/</text>
+    <rect class="box-added" x="25" y="44" width="295" height="60" rx="6"/><text x="35" y="62">Window.swift</text><text class="caption" x="35" y="79">window(isPresented:) / window(item:)</text><text class="caption" x="35" y="95">windows(items:)</text>
+    <rect class="box-added" x="340" y="44" width="295" height="60" rx="6"/><text x="350" y="62">StandaloneWindowContent</text><text class="caption" x="350" y="79">public marker: NSWindow, NSWindowController</text>
+    <rect class="box-added" x="25" y="140" width="295" height="48" rx="6"/><text x="35" y="160">WindowCollectionPresenter</text><text class="caption" x="35" y="177">one BindingPresenter per identifier</text>
+    <rect class="box-added" x="340" y="140" width="295" height="48" rx="6"/><text x="350" y="160">StandaloneWindowStyle</text><text class="caption" x="350" y="177">how to show a window and close it</text>
+    <rect class="box-changed" x="25" y="226" width="295" height="48" rx="6"/><text x="35" y="246">BindingPresenter&lt;Style&gt;</text><text class="caption" x="35" y="263">can leave its owner once its item is gone</text>
+    <rect class="box-changed" x="340" y="226" width="295" height="48" rx="6"/><text x="350" y="246">ModalSessionStyle</text><text class="caption" x="350" y="263">ignores closes caused by quitting</text>
+    <rect class="box-changed" x="25" y="312" width="295" height="48" rx="6"/><text x="35" y="332">NSWindowController</text><text class="caption" x="35" y="349">conforms to DismissActionHost</text>
+    <rect class="box-changed" x="340" y="312" width="295" height="48" rx="6"/><text x="350" y="332">ModalLoopStyle</text><text class="caption" x="350" y="349">window no longer released by AppKit</text>
+    <rect class="box-removed" x="340" y="376" width="295" height="36" rx="6"/><text class="strike" x="350" y="399">OneTimeObserver</text>
+    <rect class="group" x="690" y="10" width="300" height="180" rx="10"/>
+    <text class="group-label" x="702" y="30">Bindings/</text>
+    <rect class="box-added" x="705" y="44" width="270" height="60" rx="6"/><text x="715" y="62">NSWindow.swift</text><text class="caption" x="715" y="79">bind(focus:equals:) / bind(focus:)</text><text class="caption" x="715" y="95">unbindFocus()</text>
+    <rect class="box-added" x="705" y="126" width="270" height="48" rx="6"/><text x="715" y="146">WindowFocusObserver</text><text class="caption" x="715" y="163">key window changes, sheets included</text>
+    <rect class="group" x="690" y="210" width="300" height="100" rx="10"/>
+    <text class="group-label" x="702" y="230">Internal/</text>
+    <rect class="box-added" x="705" y="244" width="270" height="48" rx="6"/><text x="715" y="264">WindowCloseObserver</text><text class="caption" x="715" y="281">once closed and off screen; not on quit</text>
+    <path class="arrow" d="M 172 104 L 172 140"/>
+    <path class="arrow" d="M 172 188 L 172 226"/>
+    <path class="arrow" d="M 320 236 L 340 184"/>
+    <path class="arrow" d="M 840 104 L 840 126"/>
+    <path class="arrow" d="M 635 172 L 705 252"/>
+    <path class="arrow" d="M 635 254 L 705 268"/>
+  </svg>
+  </div>
+  <p class="figure-caption">改了什么。箭头表示「使用」。</p>
+
+  <div class="figure">
+  <svg viewBox="0 0 1000 300" role="img" aria-label="One window for each item: opening and closing">
+    <text class="group-label" x="12" y="24">Open</text>
+    <rect class="box-kept" x="10" y="36" width="210" height="48" rx="6"/><text x="20" y="56">model</text><text class="caption" x="20" y="73">openLogs.append(id)</text>
+    <rect class="box-added" x="260" y="36" width="220" height="48" rx="6"/><text x="270" y="56">WindowCollectionPresenter</text><text class="caption" x="270" y="73">new identifier</text>
+    <rect class="box-changed" x="520" y="36" width="210" height="48" rx="6"/><text x="530" y="56">BindingPresenter</text><text class="caption" x="530" y="73">item: $openLogs[id]</text>
+    <rect class="box-added" x="770" y="36" width="220" height="48" rx="6"/><text x="780" y="56">StandaloneWindowStyle</text><text class="caption" x="780" y="73">showWindow(nil)</text>
+    <path class="arrow" d="M 220 60 L 260 60"/><path class="arrow" d="M 480 60 L 520 60"/><path class="arrow" d="M 730 60 L 770 60"/>
+    <text class="group-label" x="12" y="134">The user closes the window</text>
+    <rect class="box-kept" x="10" y="146" width="210" height="48" rx="6"/><text x="20" y="166">NSWindow</text><text class="caption" x="20" y="183">willClose</text>
+    <rect class="box-added" x="260" y="146" width="220" height="48" rx="6"/><text x="270" y="166">WindowCloseObserver</text><text class="caption" x="270" y="183">waits until it is off screen</text>
+    <rect class="box-changed" x="520" y="146" width="210" height="48" rx="6"/><text x="530" y="166">BindingPresenter</text><text class="caption" x="530" y="183">clears it, onDismiss(id)</text>
+    <rect class="box-kept" x="770" y="146" width="220" height="48" rx="6"/><text x="780" y="166">model</text><text class="caption" x="780" y="183">the element leaves openLogs</text>
+    <path class="arrow" d="M 220 170 L 260 170"/><path class="arrow" d="M 480 170 L 520 170"/><path class="arrow" d="M 730 170 L 770 170"/>
+    <text class="group-label" x="12" y="236">The app quits</text>
+    <rect class="box-kept" x="10" y="246" width="210" height="44" rx="6"/><text x="20" y="264">NSApplication</text><text class="caption" x="20" y="281">willTerminate, then willClose</text>
+    <rect class="box-added" x="260" y="246" width="220" height="44" rx="6"/><text x="270" y="264">WindowCloseObserver</text><text class="caption" x="270" y="281">stops: the state stays as it is</text>
+    <path class="arrow" d="M 220 268 L 260 268"/>
+  </svg>
+  </div>
+  <p class="figure-caption">一项一个窗口：打开、用户关窗、App 退出。</p>
+
+  <div class="figure figure-narrow">
+  <svg viewBox="0 0 760 170" role="img" aria-label="Window focus">
+    <rect class="box-kept" x="10" y="20" width="200" height="48" rx="6"/><text x="20" y="40">model</text><text class="caption" x="20" y="57">focusedLog</text>
+    <rect class="box-added" x="280" y="20" width="200" height="48" rx="6"/><text x="290" y="40">NSWindow.bind(focus:)</text><text class="caption" x="290" y="57">id: bring to front</text>
+    <rect class="box-kept" x="550" y="20" width="200" height="48" rx="6"/><text x="560" y="40">NSWindow</text><text class="caption" x="560" y="57">makeKeyAndOrderFront</text>
+    <rect class="box-added" x="280" y="106" width="200" height="48" rx="6"/><text x="290" y="126">WindowFocusObserver</text><text class="caption" x="290" y="143">key, or its sheet is</text>
+    <path class="arrow" d="M 210 44 L 280 44"/><path class="arrow" d="M 480 44 L 550 44"/>
+    <path class="arrow" d="M 650 68 L 650 130 L 480 130"/><path class="arrow" d="M 280 130 L 110 130 L 110 68"/>
+    <text class="caption" x="490" y="150">didBecomeKey / didResignKey</text><text class="caption" x="130" y="122">writes id or nil</text>
+  </svg>
+  </div>
+  <p class="figure-caption">窗口的焦点，两个方向。</p>
+</section>
+
+<section id="interface">
+  <h2>界面原型图</h2>
+  <p>只有示例页「Windows」是新界面。</p>
+  <ul class="legend"><li><i class="swatch swatch-added"></i>新增</li></ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 360" role="img" aria-label="Windows example page wireframe">
+    <rect class="group" x="10" y="10" width="640" height="340" rx="10"/>
+    <text class="group-label" x="22" y="30">WindowsViewController : XiblessViewController&lt;NSView&gt;</text>
+    <text x="25" y="56">One window</text>
+    <rect class="box-added" x="25" y="64" width="610" height="42" rx="6"/><text x="37" y="90">Note</text><text class="caption" x="300" y="90">PresentationStateView</text>
+    <rect class="box-added" x="470" y="72" width="70" height="26" rx="5"/><text x="488" y="90">Open</text><rect class="box-added" x="552" y="72" width="70" height="26" rx="5"/><text x="569" y="90">Close</text>
+    <text x="25" y="136">A window for each fruit</text>
+    <rect class="box-added" x="25" y="144" width="610" height="42" rx="6"/><text x="37" y="170">Apple</text><text class="caption" x="300" y="170">PresentationStateView</text>
+    <rect class="box-added" x="470" y="152" width="70" height="26" rx="5"/><text x="488" y="170">Open</text><rect class="box-added" x="552" y="152" width="70" height="26" rx="5"/><text x="569" y="170">Close</text>
+    <rect class="box-added" x="25" y="192" width="610" height="42" rx="6"/><text x="37" y="218">Banana</text><text class="caption" x="300" y="218">PresentationStateView</text>
+    <rect class="box-added" x="470" y="200" width="70" height="26" rx="5"/><text x="488" y="218">Open</text><rect class="box-added" x="552" y="200" width="70" height="26" rx="5"/><text x="569" y="218">Close</text>
+    <rect class="box-added" x="25" y="240" width="610" height="42" rx="6"/><text x="37" y="266">Cherry</text><text class="caption" x="300" y="266">PresentationStateView</text>
+    <rect class="box-added" x="470" y="248" width="70" height="26" rx="5"/><text x="488" y="266">Open</text><rect class="box-added" x="552" y="248" width="70" height="26" rx="5"/><text x="569" y="266">Close</text>
+    <rect class="box-added" x="25" y="288" width="610" height="42" rx="6"/><text x="37" y="314">Front window</text><text class="caption" x="430" y="314">frontWindowLabel : NSTextField</text>
+    <rect class="group" x="690" y="60" width="300" height="180" rx="10"/>
+    <text class="group-label" x="702" y="80">FruitWindowController</text>
+    <rect class="box-added" x="705" y="94" width="270" height="60" rx="6"/><text x="715" y="114">messageLabel</text><text class="caption" x="715" y="131">NSTextField</text>
+    <rect class="box-added" x="705" y="170" width="160" height="30" rx="5"/><text x="715" y="190">Open the next fruit</text>
+    <rect class="box-added" x="880" y="170" width="95" height="30" rx="5"/><text x="895" y="190">Close all</text>
+  </svg>
+  </div>
+  <div class="tree">
+  <ul>
+    <li><span class="node node-added">WindowsViewController <span class="type">: XiblessViewController&lt;NSView&gt;</span></span>
+      <ul>
+        <li><span class="node node-added">FormSection "One window"</span>
+          <ul>
+            <li><span class="node node-added">FormRow "Note"</span>
+              <ul>
+                <li><span class="node node-added">PresentationStateView</span><span class="note">value: model.isNoteOpen</span></li>
+                <li><span class="node node-added">NSButton "Open"</span><span class="note">sets model.isNoteOpen = true</span></li>
+                <li><span class="node node-added">NSButton "Close"</span><span class="note">sets model.isNoteOpen = false</span></li>
+              </ul>
+            </li>
+          </ul>
+        </li>
+        <li><span class="node node-added">FormSection "A window for each fruit"</span>
+          <ul>
+            <li><span class="node node-added">FormRow, one per Fruit</span>
+              <ul>
+                <li><span class="node node-added">PresentationStateView</span><span class="note">value: model.openFruits.contains(fruit)</span></li>
+                <li><span class="node node-added">NSButton "Open"</span><span class="note">action: model.open(fruit)</span></li>
+                <li><span class="node node-added">NSButton "Close"</span><span class="note">removes the fruit from model.openFruits</span></li>
+              </ul>
+            </li>
+            <li><span class="node node-added">FormRow "Front window"</span>
+              <ul>
+                <li><span class="node node-added">frontWindowLabel <span class="type">: NSTextField</span></span><span class="note">value: model.frontFruit</span></li>
+              </ul>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+    <li><span class="node node-added">FruitWindowController <span class="type">: NSWindowController</span></span>
+      <ul>
+        <li><span class="node node-added">messageLabel <span class="type">: NSTextField</span></span></li>
+        <li><span class="node node-added">NSButton "Open the next fruit"</span><span class="note">action: model.open(fruit.next)</span></li>
+        <li><span class="node node-added">NSButton "Close all"</span><span class="note">empties model.openFruits</span></li>
+      </ul>
+    </li>
+  </ul>
+  </div>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Internal/WindowCloseObserver.swift</code> · <code>WindowCloseObserver</code></td><td><span class="tag tag-added">新增</span></td><td>窗口关闭并下屏后调用一次闭包；App 退出时不调用；显示前关掉 <code>isReleasedWhenClosed</code></td><td><code>modalSession</code> 与独立窗口共用</td><td class="numeric">1</td></tr>
+      <tr><td><code>Navigation/Modal.swift</code> · <code>ModalLoopStyle</code>、<code>ModalSessionStyle</code></td><td><span class="tag tag-changed">修改</span></td><td>显示前关掉 <code>isReleasedWhenClosed</code>；会话改用 <code>WindowCloseObserver</code>，删掉 <code>OneTimeObserver</code></td><td>修崩溃；退出时不写回</td><td class="numeric">1</td></tr>
+      <tr><td><code>Navigation/StandaloneWindowContent.swift</code> · <code>StandaloneWindowContent</code></td><td><span class="tag tag-added">新增</span></td><td>公开的标记协议，<code>NSWindow</code>、<code>NSWindowController</code> 遵循；internal 的 <code>PresentableStandaloneWindowContent</code> 写怎么显示、怎么关</td><td>一个泛型参数接受两种内容，又不接受 <code>NSAlert</code></td><td class="numeric">2</td></tr>
+      <tr><td><code>Navigation/Window.swift</code> · <code>NSObject</code></td><td><span class="tag tag-added">新增</span></td><td><code>window(…)</code> 五个重载，<code>windows(items:…)</code> 四个重载</td><td>主功能</td><td class="numeric">2、3</td></tr>
+      <tr><td>同上 · <code>StandaloneWindowStyle</code></td><td><span class="tag tag-added">新增</span></td><td>私有，实现 <code>PresentationStyle</code></td><td>复用现有的生命周期</td><td class="numeric">2</td></tr>
+      <tr><td><code>Navigation/Dismiss.swift</code> · <code>NSWindowController</code></td><td><span class="tag tag-changed">修改</span></td><td>遵循 <code>DismissActionHost</code></td><td>控制器里的内容也能调 <code>traitCollection.dismiss()</code></td><td class="numeric">2</td></tr>
+      <tr><td><code>Navigation/WindowCollectionPresenter.swift</code> · <code>WindowCollectionPresenter</code></td><td><span class="tag tag-added">新增</span></td><td>跟随集合，每个标识各建一个 <code>BindingPresenter</code></td><td>一项一个窗口</td><td class="numeric">3</td></tr>
+      <tr><td><code>Navigation/BindingPresenter.swift</code> · <code>BindingPresenter</code></td><td><span class="tag tag-changed">修改</span></td><td>可选：绑定为空且内容已下屏时离开宿主，并告诉创建者；宿主的弹出者列表改成 internal</td><td>关掉的项不能一直挂在宿主上</td><td class="numeric">3</td></tr>
+      <tr><td><code>Bindings/NSWindow.swift</code> · <code>NSWindow</code></td><td><span class="tag tag-added">新增</span></td><td><code>bind(focus:equals:)</code>、<code>bind(focus:)</code>、<code>unbindFocus()</code>，私有的 <code>WindowFocusObserver</code></td><td>焦点与提到最前</td><td class="numeric">4</td></tr>
+      <tr><td><code>ModalPresentationTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>两条回归测试：普通窗口关掉后不被多释放；退出时不写回</td><td>覆盖步骤 1</td><td class="numeric">1</td></tr>
+      <tr><td><code>StandaloneWindowTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>单个窗口的测试</td><td>覆盖步骤 2</td><td class="numeric">2</td></tr>
+      <tr><td><code>WindowCollectionTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>一项一个窗口的测试</td><td>覆盖步骤 3</td><td class="numeric">3</td></tr>
+      <tr><td><code>WindowFocusTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>焦点绑定的测试</td><td>覆盖步骤 4</td><td class="numeric">4</td></tr>
+      <tr><td><code>PresentationOverloadTests.swift</code>、<code>DismissActionTests.swift</code>、<code>OffMainThreadCancellationTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新重载的选择、控制器内容的 <code>dismiss()</code>、后台线程取消</td><td>与现有弹出方式同样的保证</td><td class="numeric">2、3、4</td></tr>
+      <tr><td><code>AppKit+WindowsViewController.swift</code> · <code>WindowsViewController</code>、<code>FruitWindowController</code></td><td><span class="tag tag-added">新增</span></td><td>「Windows」示例页</td><td>演示三块功能</td><td class="numeric">5</td></tr>
+      <tr><td><code>AppKitCaseStudies.swift</code>、<code>Examples.xcodeproj</code></td><td><span class="tag tag-changed">修改</span></td><td>登记新页面</td><td>出现在侧边栏</td><td class="numeric">5</td></tr>
+      <tr><td><code>Documentation.docc/AppKitNavigation.md</code></td><td><span class="tag tag-changed">修改</span></td><td>概述加一句独立窗口；「Presenting content from state」登记 <code>StandaloneWindowContent</code></td><td>新接口要能从首页找到</td><td class="numeric">5</td></tr>
+      <tr><td><code>swift-navigation-bindings</code> skill（iCloud）</td><td><span class="tag tag-changed">修改</span></td><td>弹出表加两行、焦点一行、常见错误表加一行</td><td>写 App 的 agent 靠它选接口</td><td class="numeric">5</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <h3>调用处</h3>
+  <p>以 XCOrganizer 的日志窗口为例：</p>
+<pre><code><span class="token-comment">// Model</span>
+<span class="token-keyword">var</span> openLogs: [<span class="token-type">IndexedEntity</span>.<span class="token-type">ID</span>] = []
+<span class="token-keyword">var</span> focusedLog: <span class="token-type">IndexedEntity</span>.<span class="token-type">ID</span>?
+
+<span class="token-keyword">func</span> showLog(for entityID: <span class="token-type">IndexedEntity</span>.<span class="token-type">ID</span>) {
+  <span class="token-keyword">if</span> !openLogs.contains(entityID) {
+    openLogs.append(entityID)
+  }
+  focusedLog = entityID
+}
+
+<span class="token-comment">// App delegate</span>
+windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) { [<span class="token-keyword">unowned self</span>] entityID <span class="token-keyword">in</span>
+  <span class="token-keyword">let</span> windowController = <span class="token-type">CommandLineLogWindowController</span>(log: model.log(for: entityID))
+  windowController.window?.bind(focus: $model.focusedLog, equals: entityID)
+  <span class="token-keyword">return</span> windowController
+}</code></pre>
+  <details>
+    <summary>公开接口</summary>
+    <div class="details-body">
+<pre><code><span class="token-comment">/// A window of its own: `NSWindow` and `NSWindowController` conform.</span>
+@MainActor
+<span class="token-keyword">public protocol</span> <span class="token-type">StandaloneWindowContent</span>: <span class="token-type">AnyObject</span> {}
+
+@MainActor
+<span class="token-keyword">extension</span> <span class="token-type">NSObject</span> {
+  @discardableResult
+  <span class="token-keyword">public func</span> window&lt;<span class="token-type">Content</span>: <span class="token-type">StandaloneWindowContent</span>&gt;(
+    isPresented: <span class="token-type">UIBinding</span>&lt;<span class="token-type">Bool</span>&gt;,
+    onDismiss: (() -&gt; <span class="token-type">Void</span>)? = <span class="token-keyword">nil</span>,
+    content: @escaping () -&gt; <span class="token-type">Content</span>
+  ) -&gt; <span class="token-type">ObserveToken</span>
+
+  @discardableResult
+  <span class="token-keyword">public func</span> window&lt;<span class="token-type">Item</span>: <span class="token-type">Identifiable</span>, <span class="token-type">Content</span>: <span class="token-type">StandaloneWindowContent</span>&gt;(
+    item: <span class="token-type">UIBinding</span>&lt;<span class="token-type">Item</span>?&gt;,
+    onDismiss: (() -&gt; <span class="token-type">Void</span>)? = <span class="token-keyword">nil</span>,
+    content: @escaping (<span class="token-type">Item</span>) -&gt; <span class="token-type">Content</span>
+  ) -&gt; <span class="token-type">ObserveToken</span>
+
+  @_disfavoredOverload
+  @discardableResult
+  <span class="token-keyword">public func</span> window&lt;<span class="token-type">Item</span>: <span class="token-type">Identifiable</span>, <span class="token-type">Content</span>: <span class="token-type">StandaloneWindowContent</span>&gt;(
+    item: <span class="token-type">UIBinding</span>&lt;<span class="token-type">Item</span>?&gt;,
+    onDismiss: (() -&gt; <span class="token-type">Void</span>)? = <span class="token-keyword">nil</span>,
+    content: @escaping (<span class="token-type">UIBinding</span>&lt;<span class="token-type">Item</span>&gt;) -&gt; <span class="token-type">Content</span>
+  ) -&gt; <span class="token-type">ObserveToken</span>
+
+  <span class="token-comment">// The same two again with `id: KeyPath&lt;Item, Identifier&gt;` after `item:`.</span>
+
+  @discardableResult
+  <span class="token-keyword">public func</span> windows&lt;
+    <span class="token-type">Data</span>: <span class="token-type">RandomAccessCollection</span> &amp; <span class="token-type">RangeReplaceableCollection</span>,
+    <span class="token-type">Content</span>: <span class="token-type">StandaloneWindowContent</span>
+  &gt;(
+    items: <span class="token-type">UIBinding</span>&lt;<span class="token-type">Data</span>&gt;,
+    onDismiss: ((<span class="token-type">Data</span>.<span class="token-type">Element</span>.<span class="token-type">ID</span>) -&gt; <span class="token-type">Void</span>)? = <span class="token-keyword">nil</span>,
+    content: @escaping (<span class="token-type">Data</span>.<span class="token-type">Element</span>) -&gt; <span class="token-type">Content</span>
+  ) -&gt; <span class="token-type">ObserveToken</span> <span class="token-keyword">where</span> <span class="token-type">Data</span>.<span class="token-type">Element</span>: <span class="token-type">Identifiable</span>
+
+  @discardableResult
+  <span class="token-keyword">public func</span> windows&lt;
+    <span class="token-type">Data</span>: <span class="token-type">RandomAccessCollection</span> &amp; <span class="token-type">RangeReplaceableCollection</span>,
+    <span class="token-type">Identifier</span>: <span class="token-type">Hashable</span>,
+    <span class="token-type">Content</span>: <span class="token-type">StandaloneWindowContent</span>
+  &gt;(
+    items: <span class="token-type">UIBinding</span>&lt;<span class="token-type">Data</span>&gt;,
+    id: <span class="token-type">KeyPath</span>&lt;<span class="token-type">Data</span>.<span class="token-type">Element</span>, <span class="token-type">Identifier</span>&gt;,
+    onDismiss: ((<span class="token-type">Identifier</span>) -&gt; <span class="token-type">Void</span>)? = <span class="token-keyword">nil</span>,
+    content: @escaping (<span class="token-type">Data</span>.<span class="token-type">Element</span>) -&gt; <span class="token-type">Content</span>
+  ) -&gt; <span class="token-type">ObserveToken</span>
+
+  <span class="token-comment">// Each of the two again, disfavored, with `content: (UIBinding&lt;Data.Element&gt;) -&gt; Content`.</span>
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">NSWindow</span> {
+  @discardableResult
+  <span class="token-keyword">public func</span> bind&lt;<span class="token-type">Value</span>: <span class="token-type">Hashable</span>&gt;(
+    focus: <span class="token-type">UIBinding</span>&lt;<span class="token-type">Value</span>?&gt;, equals value: <span class="token-type">Value</span>
+  ) -&gt; <span class="token-type">ObserveToken</span>
+
+  @discardableResult
+  <span class="token-keyword">public func</span> bind(focus condition: <span class="token-type">UIBinding</span>&lt;<span class="token-type">Bool</span>&gt;) -&gt; <span class="token-type">ObserveToken</span>
+
+  <span class="token-keyword">public func</span> unbindFocus()
+}</code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>关窗与退出</summary>
+    <div class="details-body">
+      <p><code>WindowCloseObserver</code> 同时听两个通知：</p>
+      <ul>
+        <li><code>NSWindow.willCloseNotification</code>（只听这个窗口）：停止观察，用 <code>RunLoopWait.until</code> 等窗口下屏，再调用闭包。最小化的窗口本来就不在屏上，会立刻调用。</li>
+        <li><code>NSApplication.willTerminateNotification</code>：停止观察，不调用闭包。它先于各窗口的关闭通知到达。<code>applicationShouldTerminate(_:)</code> 拒绝退出时，它不会发出，窗口照常跟随状态。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>集合里的一项</summary>
+    <div class="details-body">
+      <p><code>WindowCollectionPresenter</code> 只看标识。发现没见过的标识，就在宿主上建一个 <code>BindingPresenter</code>，绑定指向集合里的这一项：</p>
+<pre><code><span class="token-keyword">extension</span> <span class="token-type">RangeReplaceableCollection</span> {
+  <span class="token-comment">/// The first element with the given identifier; setting `nil` removes every element with it.</span>
+  <span class="token-keyword">subscript</span>&lt;<span class="token-type">Identifier</span>: <span class="token-type">Hashable</span>&gt;(
+    elementWith identifier: <span class="token-type">Identifier</span>, at keyPath: <span class="token-type">KeyPath</span>&lt;<span class="token-type">Element</span>, <span class="token-type">Identifier</span>&gt;
+  ) -&gt; <span class="token-type">Element</span>? { <span class="token-keyword">get set</span> }
+}</code></pre>
+      <ul>
+        <li>那一项不在了，绑定的值变成 <code>nil</code>，<code>BindingPresenter</code> 照常关窗。窗口下屏时绑定还是空的，它就离开宿主，<code>WindowCollectionPresenter</code> 忘掉这个标识；下屏之前那一项又加回来了，就接着开新窗口。</li>
+        <li>取消返回的 token：停止看标识，并取消每一项的 token。窗口留到用户关闭，关闭时仍从数组里删掉那一项。</li>
+        <li>宿主释放：各 <code>BindingPresenter</code> 都挂在宿主上，随它释放，逐个关窗。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>窗口有没有焦点</summary>
+    <div class="details-body">
+      <ul>
+        <li>判定：<code>isKeyWindow</code>，或者 <code>sheets</code> 里有一个有焦点。popover 出现时窗口仍是 key，不用另外处理。</li>
+        <li>任何窗口发出 <code>didBecomeKey</code>、<code>didResignKey</code> 时重新判定，变了才写。<code>didResignKey</code> 先到，写回 <code>nil</code> 时只在状态仍是自己的值才写，所以从一个绑定的窗口切到另一个，最后留下的是新窗口的值。</li>
+        <li>状态变成自己的值时：窗口在屏上或已最小化，立刻 <code>makeKeyAndOrderFront(nil)</code>；否则用 <code>RunLoopWait.until</code> 等它显示，状态变走就取消。</li>
+        <li>App 不在前台时提到最前，不会成为 key。记下「在等 App 回到前台」；之后如果是别的窗口成为 key，把状态写回 <code>nil</code>。</li>
+        <li>窗口关闭时如果还在等，也写回 <code>nil</code>。App 退出时停止观察，不写回。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>前期调研</h2>
+  <h3>小实验</h3>
+  <p><code>/tmp/spikes/StandaloneWindow</code>，一次性程序，macOS 26.6.2 虚拟机；macOS 27 上还没跑出结果，下面的结论在 27 上先当推测，动手前补上。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>问题</th><th>结论</th><th>证据</th></tr></thead>
+    <tbody>
+      <tr><td>窗口保留默认的 <code>isReleasedWhenClosed</code>，关掉会怎样</td><td>崩溃；窗口交给 <code>NSWindowController</code> 管时不会</td><td><code>WindowProbe release</code> 退出码 139；<code>releaseController</code> 关了再开再关，退出码 0</td></tr>
+      <tr><td>App 退出时窗口发不发关闭通知</td><td>先发 <code>willTerminate</code>，再给每个窗口各发一次 <code>willClose</code>。不区分的话，退出时会把「哪些窗口开着」清空，App 就没法靠模型在下次启动时恢复</td><td><code>WindowProbe terminate</code>、<code>more</code> 的通知顺序</td></tr>
+      <tr><td>窗口的焦点变化能不能得知</td><td>前台时每次变化都有 <code>didResignKey</code> 与 <code>didBecomeKey</code>，前一个窗口先收到；切到后台时也发 <code>didResignKey</code>。挂上 sheet 后父窗口不再是 key，弹 popover 时仍是。对带 sheet 的窗口调用 <code>makeKeyAndOrderFront</code>，键盘交给它的 sheet；对最小化的窗口调用，会把它还原</td><td><code>WindowProbe key</code></td></tr>
+      <tr><td>App 不在前台时把窗口提到最前</td><td>窗口排到前面，但没有任何通知，<code>isKeyWindow</code> 仍是 <code>false</code>；等 App 回到前台，它才成为 key 并发通知</td><td><code>WindowProbe key</code></td></tr>
+      <tr><td>窗口挂着 sheet 时关掉它</td><td>直接 <code>close()</code>，sheet 跟着消失，但它的结束回调不会来；先 <code>endSheet</code> 再 <code>close()</code>，回调照常来。用户点关闭按钮时，挂着 sheet 的窗口不会关</td><td><code>WindowProbe key</code>、<code>more</code></td></tr>
+      <tr><td>方法取名 <code>window</code>，会不会和 <code>NSView.window</code>、<code>NSWindowController.window</code> 冲突</td><td>不冲突，Xcode 27.2 与 26.6 都没有报错和警告</td><td>一批现有代码里常见的写法（<code>let w = window</code>、<code>guard let window</code>、<code>\.window</code>、<code>for w in NSApp.windows</code>），只做类型检查</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <details>
+    <summary>现有机制、AppKit 的事实、前人怎么做的</summary>
+    <div class="details-body">
+      <ul>
+        <li><code>BindingPresenter</code>（<code>Navigation/BindingPresenter.swift:58</code>）管一次弹出的全过程：强持有内容、换标识时先关旧的再开新的、<code>onDismiss</code> 恰好一次、宿主释放时收起内容。各种弹出方式只实现 <code>PresentationStyle</code> 的「怎么显示、怎么关」。独立窗口加一种方式即可。</li>
+        <li><code>ModalSessionStyle</code>（<code>Navigation/Modal.swift:328</code>）已经在用 <code>willCloseNotification</code> 判断窗口关闭，再等它下屏才算结束。</li>
+        <li><code>BindingPresenter</code> 一次只管一个值。它跟随的绑定变成空值后仍挂在宿主上，等下一个值；一项一个窗口时，每项各有一个，关掉的要能离开宿主。</li>
+        <li><code>NavigationStackController</code> 的路径绑定（<code>Navigation/NavigationStackController.swift:68</code>）接受 <code>RandomAccessCollection &amp; RangeReplaceableCollection</code>，集合类的参数照它写。</li>
+        <li><code>NSView.bind(focus:equals:)</code>（<code>Bindings/NSView.swift:81</code>）是本库里「谁有焦点」的写法。</li>
+        <li><code>NSWindow.windowController</code> 是弱引用（<code>NSWindow.h:576</code>）。闭包只返回窗口的话，控制器没人持有。</li>
+        <li>有标题栏的窗口默认 <code>isRestorable</code>，但没有 <code>restorationClass</code> 就不会被系统重建（<code>NSWindowRestoration.h:55-61</code>）。</li>
+        <li>SwiftUI 的 <code>WindowGroup(for:)</code> 一个值一个窗口，<code>openWindow(value:)</code> 遇到已经开着的就提到最前；<code>Window</code> 是全局唯一的窗口。两者都不提供「哪些窗口开着」的绑定。</li>
+        <li>RxAppKit 只有窗口的几个通知事件，没有开关窗口的接口。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <ul>
+    <li><strong>源码兼容性</strong>：纯新增，现有调用点不用改。<code>window</code>、<code>windows</code> 与系统的同名属性不冲突（见小实验）。</li>
+    <li><strong>本仓库</strong>：<code>AppKitNavigation</code>、它的测试和 macOS 示例。</li>
+    <li><strong>下游 App</strong>：自动得到崩溃修复；改用新接口等 fork 发版后逐个项目做。</li>
+    <li><strong>发版说明要写</strong>：新增独立窗口与窗口焦点的绑定；修复 <code>modal</code>、<code>modalSession</code> 里普通窗口关闭后的崩溃。</li>
+  </ul>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <p>步骤 4 与步骤 2、3 不共用文件，可以同时做。</p>
+  <details>
+    <summary>1. 修 <code>modal</code> 与 <code>modalSession</code>，抽出关窗观察</summary>
+    <div class="details-body">
+      <p><code>WindowCloseObserver</code>、<code>Modal.swift</code> 与它的测试。</p>
+      <ul>
+        <li>用默认设置新建的窗口，经 <code>modal</code> 或 <code>modalSession</code> 弹出、由用户关掉后，不会被多释放。</li>
+        <li>App 退出引起的关窗，不清 <code>modalSession</code> 的状态，也不调用 <code>onDismiss</code>。</li>
+        <li>现有的 modal 测试照常通过。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>2. 单个窗口</summary>
+    <div class="details-body">
+      <p><code>StandaloneWindowContent</code>、<code>window(…)</code> 五个重载、<code>StandaloneWindowStyle</code>、<code>Dismiss.swift</code> 与测试。</p>
+      <ul>
+        <li>状态变成 <code>true</code> 时窗口出现，变成 <code>false</code> 时窗口关闭，<code>onDismiss</code> 调用一次。</li>
+        <li>用户关窗时状态先清掉，窗口下屏后才调用 <code>onDismiss</code>。</li>
+        <li>窗口的代理不让关时，窗口留着，状态不变。</li>
+        <li>最小化的窗口不算关闭；最小化时由状态关掉，状态与 <code>onDismiss</code> 照常。</li>
+        <li>返回控制器时，控制器一直活到窗口关闭，之后释放。</li>
+        <li>每次返回同一个窗口，关掉后能再打开。</li>
+        <li>换标识时先关旧窗口，下屏后才开新窗口。</li>
+        <li>宿主释放时窗口关闭。</li>
+        <li>取消 token 后窗口留着，用户关闭时仍清状态。</li>
+        <li>挂着 sheet 时由状态关窗，sheet 的状态也清掉。</li>
+        <li>App 退出时不清状态、不调用 <code>onDismiss</code>，最小化的窗口也一样。</li>
+        <li>打开 <code>AppKitPlus</code> trait 时，窗口与控制器的内容都能用 <code>traitCollection.dismiss()</code> 关窗。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>3. 一项一个窗口</summary>
+    <div class="details-body">
+      <p><code>WindowCollectionPresenter</code>、<code>BindingPresenter</code>、<code>windows(items:…)</code> 四个重载与测试。</p>
+      <ul>
+        <li>数组里原有的和后加的每一项各开一个窗口。</li>
+        <li>删掉一项只关它的窗口，其余窗口不动、不重建。</li>
+        <li>用户关掉一个窗口，那一项从数组里消失，<code>onDismiss</code> 收到它的标识。</li>
+        <li>调换顺序、改了值但标识没变，窗口不动。</li>
+        <li>标识重复的项只开一个窗口，关掉时一起删。</li>
+        <li>窗口正在关时那一项又加回来，关完再开。</li>
+        <li>关掉的项不在宿主上留下任何东西。</li>
+        <li>宿主释放时全部关闭；取消 token 后各窗口留着，用户关闭时仍删掉那一项。</li>
+        <li>后台线程取消 token 不崩溃。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>4. 窗口的焦点</summary>
+    <div class="details-body">
+      <p><code>NSWindow.swift</code> 与测试。</p>
+      <ul>
+        <li>窗口成为 key 时写入值，不再是时写回 <code>nil</code>。</li>
+        <li>从一个绑定的窗口切到另一个，状态留下新窗口的值。</li>
+        <li>状态变成某个窗口的值，那个窗口提到最前；最小化的会还原。</li>
+        <li>挂在窗口上的 sheet 接收键盘时，状态不变。</li>
+        <li>状态已是自己的值而窗口还没显示，显示时得到焦点；几个窗口一起打开时，得到焦点的是状态指定的那个。</li>
+        <li>App 不在前台时提到最前，回到前台后别的窗口成为 key，状态写回 <code>nil</code>。</li>
+        <li>状态设成 <code>nil</code>，窗口不动。</li>
+        <li>再绑一次换掉前一个；取消绑定后不再写回。</li>
+        <li>App 退出时不写回。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>5. 示例与文档</summary>
+    <div class="details-body">
+      <p>「Windows」示例页、DocC 首页、skill。</p>
+      <ul><li>示例能编译；新接口在 DocC 首页能找到，生成时没有新的警告。</li></ul>
+    </div>
+  </details>
+  <details>
+    <summary>6. 整体验证</summary>
+    <div class="details-body">
+      <p>macOS 27 与 26.6 上跑全部 AppKit 测试（默认与 <code>AppKitPlus</code> 两种配置）；一个真实开关窗口、切换前后台的小 App 在两个系统上各跑几次。</p>
+      <ul><li>测试窗口拿不到真正的键盘焦点，焦点测试靠模拟的通知；真实的焦点变化由这个小 App 覆盖。</li></ul>
+    </div>
+  </details>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul><li><strong>下游 App 改用新接口</strong>：等 fork 发版后逐个项目做，先列清单。XCOrganizer 的日志窗口与 RuntimeViewer 的词云窗口最合适。</li></ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>8 条，最近一条：Accepted</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-26</td><td>Created as Draft</td><td>上一批控件绑定留下的后续项：下游的独立窗口全靠手写持有与关闭，模型不知道窗口开没开</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>可选工序：用了做小实验，没用独立方案对比、带验收</td><td>用户选定。新接口沿用现有的弹出写法和生命周期，设计分歧不大</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>单个窗口、一项一个窗口、窗口焦点三块一起做</td><td>用户选定。缺了任何一块，XCOrganizer 与 RuntimeViewer 的手写代码都删不掉</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>「提到最前」做成焦点绑定，不给打开的方法加参数</td><td>状态没变时绑定不会触发，加参数也没用；焦点单独绑定，还能让模型知道用户正在看哪个窗口</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>沿用 <code>focus</code> 这个名字，不叫 <code>keyWindow</code></td><td>与 <code>NSView.bind(focus:)</code> 是同一个概念；而且 sheet 接收键盘时也算，和 <code>isKeyWindow</code> 不完全一样</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>内容用新的标记协议，不复用 <code>WindowBackedContent</code></td><td>复用就得接受 <code>NSAlert</code>，而警告框当独立窗口显示时按钮不起作用；写成两套重载则有 18 个</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>退出时不清状态，也不接 <code>NSWindowRestoration</code></td><td>小实验发现退出会逐个关窗；状态留得住，App 存下模型就能恢复窗口</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>Accepted</td><td>用户批准，开始实现。可选工序：各步按顺序在当前会话里做，不同时做、不交给 subagent</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
