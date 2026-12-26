@@ -83,6 +83,7 @@
 		E9F0050A2EDA000000000017 /* AppKit+AnimationsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9F0050A2EDA000000000007 /* AppKit+AnimationsViewController.swift */; };
 		E9F0050A2EDA000000000018 /* AppKit+StaticNavigationStackController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9F0050A2EDA000000000008 /* AppKit+StaticNavigationStackController.swift */; };
 		E9F0050A2EDA000000000019 /* AppKit+ErasedNavigationStackController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9F0050A2EDA000000000009 /* AppKit+ErasedNavigationStackController.swift */; };
+		E9F0050A2EDA00000000001A /* AppKit+WindowsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9F0050A2EDA00000000000A /* AppKit+WindowsViewController.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -168,6 +169,7 @@
 		E9F0050A2EDA000000000007 /* AppKit+AnimationsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppKit+AnimationsViewController.swift"; sourceTree = "<group>"; };
 		E9F0050A2EDA000000000008 /* AppKit+StaticNavigationStackController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppKit+StaticNavigationStackController.swift"; sourceTree = "<group>"; };
 		E9F0050A2EDA000000000009 /* AppKit+ErasedNavigationStackController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppKit+ErasedNavigationStackController.swift"; sourceTree = "<group>"; };
+		E9F0050A2EDA00000000000A /* AppKit+WindowsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppKit+WindowsViewController.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -377,6 +379,7 @@
 				E9F0050A2EDA000000000007 /* AppKit+AnimationsViewController.swift */,
 				E9F0050A2EDA000000000008 /* AppKit+StaticNavigationStackController.swift */,
 				E9F0050A2EDA000000000009 /* AppKit+ErasedNavigationStackController.swift */,
+				E9F0050A2EDA00000000000A /* AppKit+WindowsViewController.swift */,
 			);
 			path = AppKit;
 			sourceTree = "<group>";
@@ -633,6 +636,7 @@
 				E9F0050A2EDA000000000017 /* AppKit+AnimationsViewController.swift in Sources */,
 				E9F0050A2EDA000000000018 /* AppKit+StaticNavigationStackController.swift in Sources */,
 				E9F0050A2EDA000000000019 /* AppKit+ErasedNavigationStackController.swift in Sources */,
+				E9F0050A2EDA00000000001A /* AppKit+WindowsViewController.swift in Sources */,
 				DC6A8411291F227400B3F6C9 /* SynchronizedBindings.swift in Sources */,
 				E99B05992C70CE6E003D3AFF /* UIKit+WiFiSettingsViewController.swift in Sources */,
 				E99B05A42C70DC50003D3AFF /* AppKit+ConnectToNetworkViewController.swift in Sources */,

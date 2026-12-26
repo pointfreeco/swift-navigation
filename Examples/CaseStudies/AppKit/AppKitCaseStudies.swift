@@ -35,6 +35,7 @@ extension CaseStudySection {
         pages: [
           CaseStudyPage(PresentationGalleryViewController(), systemImage: "macwindow.on.rectangle"),
           CaseStudyPage(NestedModalViewController(), systemImage: "square.stack.3d.up"),
+          CaseStudyPage(WindowsViewController(), systemImage: "macwindow.badge.plus"),
           CaseStudyPage(DismissalViewController(), systemImage: "xmark.rectangle"),
         ]
       ),

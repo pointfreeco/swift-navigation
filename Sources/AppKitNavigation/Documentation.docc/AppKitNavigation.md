@@ -6,10 +6,21 @@ Tools for making AppKit navigation simpler, more ergonomic and more precise.
 
 AppKitNavigation drives AppKit from observable models. Controls bind to a model's state in both
 directions: they show its value and write the user's changes back, and so does the focus of any
-view. Sheets, modal windows and popovers follow optional state: they are presented when it gains a
-value, dismissed when it becomes `nil`, and write `nil` back when the user dismisses them. Their
-`onDismiss` closures run once for each presentation, after it has left the screen, however it
-ended.
+view and window. Sheets, modal windows, popovers and windows of their own follow optional state:
+they are presented when it gains a value, dismissed when it becomes `nil`, and write `nil` back when
+the user dismisses them. Their `onDismiss` closures run once for each presentation, after it has
+left the screen, however it ended.
+
+A collection can have a window for each of its elements. Adding an element opens its window, and
+closing the window removes the element:
+
+```swift
+windows(items: $model.openNotes) { [unowned self] note in
+  let windowController = NoteWindowController(note: note)
+  windowController.window?.bind(focus: $model.focusedNoteID, equals: note.id)
+  return windowController
+}
+```
 
 ### Observing from a view or view controller
 
@@ -89,6 +100,7 @@ to something that can outlive the object, capture the object `weak` instead.
 ### Presenting content from state
 
 - ``WindowBackedContent``
+- ``StandaloneWindowContent``
 - ``AppKit/NSViewController``
 - ``AppKit/NSWindow``
 - ``AppKit/NSView``
