@@ -93,11 +93,11 @@
 - App 被隐藏时，开着的窗口仍算开着：把状态设成它，App 会重新显示，回到前台后它有焦点。
 - App 不在前台时，窗口先排到前面，等 App 回到前台才真正得到焦点；如果那时用户点的是别的窗口，就写回 `nil`。
 - 把状态设成 `nil` 不会移动任何窗口。
-- 模型在同一处改动里既打开窗口、又点名谁有焦点时，以点名的为准，不论先后，也不论窗口是一项一个还是各有各的绑定。没有点名时，最后打开的有焦点。
+- 模型在同一处改动里既打开窗口、又点名谁有焦点时，以点名的为准，不论先后，也不论窗口是一项一个还是各有各的绑定。没有点名时，最后打开的有焦点。点名一个本来就有焦点的窗口，状态没有变，等于没有点名。
 
 ### 退出时不清状态
 
-App 退出时系统会逐个关闭窗口。这不是用户在关窗，所以不写回状态，也不调用 `onDismiss`。用户关掉最后一个窗口、App 因此退出的，状态照常清掉，而且在 App 收到「将要退出」之前就清好。模型把「哪些窗口开着」存下来的 App，下次启动时状态有值，窗口自然重新打开；库不另做窗口恢复。
+App 退出时系统会逐个关闭窗口。这不是用户在关窗，所以不写回状态，也不调用 `onDismiss`。用户关掉最后一个窗口、App 因此退出的，状态照常清掉，而且在 App 收到「将要退出」之前就清好。窗口正在换内容时退出，状态保持新的那一项。模型把「哪些窗口开着」存下来的 App，下次启动时状态有值，窗口自然重新打开；库不另做窗口恢复。
 
 ### 顺带修的两个旧 bug
 
@@ -365,7 +365,7 @@ windows(items: $model.openLogs, id: \.self) { [unowned self] entityID in
 窗口关闭时一起结束的东西：
 
 - 它的 sheet，连同 sheet 上的 sheet。由视图控制器弹出的 sheet 要让弹出者 `dismiss`，直接 `endSheet` 会让视图控制器一直算作已弹出。
-- 窗口里各个视图控制器弹出的 popover 等。从视图树上找视图控制器（视图的 `nextResponder`），窗口没有设 `contentViewController` 也找得到。
+- 窗口里各个视图控制器弹出的 popover 等。从视图树上找视图控制器（视图的 `nextResponder`），窗口没有设 `contentViewController` 也找得到。用自定义动画就地显示在 sheet 里的也算。
 - 用 `popover(isPresented:)` 弹出的 popover 自己看着所在的窗口，不靠窗口来关。
 
 ### 集合里的一项
@@ -434,6 +434,7 @@ extension RangeReplaceableCollection {
      - 窗口关闭时，里面的 popover 和视图控制器弹出的 popover，状态都清掉，不论谁关的窗口。
      - App 退出时不清状态、不调用 `onDismiss`，最小化的窗口也一样。
      - 用户关掉最后一个窗口、App 因此退出时，`applicationWillTerminate(_:)` 里看到的状态已经清掉。
+     - 换标识、旧窗口刚关掉时 App 退出，状态仍是新的那一项。
      - 打开 `AppKitPlus` trait 时，窗口与控制器的内容都能用 `traitCollection.dismiss()` 关窗。
 3. **一项一个窗口** —— `WindowCollectionPresenter`、`BindingPresenter`、`windows(items:…)` 四个重载与测试
    - 行为：

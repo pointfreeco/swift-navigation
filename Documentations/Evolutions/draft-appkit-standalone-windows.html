@@ -271,10 +271,10 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li>App 被隐藏时，开着的窗口仍算开着：把状态设成它，App 会重新显示，回到前台后它有焦点。</li>
     <li>App 不在前台时，窗口先排到前面，等 App 回到前台才真正得到焦点；如果那时用户点的是别的窗口，就写回 <code>nil</code>。</li>
     <li>把状态设成 <code>nil</code> 不会移动任何窗口。</li>
-    <li>模型在同一处改动里既打开窗口、又点名谁有焦点时，以点名的为准，不论先后，也不论窗口是一项一个还是各有各的绑定。没有点名时，最后打开的有焦点。</li>
+    <li>模型在同一处改动里既打开窗口、又点名谁有焦点时，以点名的为准，不论先后，也不论窗口是一项一个还是各有各的绑定。没有点名时，最后打开的有焦点。点名一个本来就有焦点的窗口，状态没有变，等于没有点名。</li>
   </ul>
   <h3>退出时不清状态</h3>
-  <p>App 退出时系统会逐个关闭窗口。这不是用户在关窗，所以不写回状态，也不调用 <code>onDismiss</code>。用户关掉最后一个窗口、App 因此退出的，状态照常清掉，而且在 App 收到「将要退出」之前就清好。模型把「哪些窗口开着」存下来的 App，下次启动时状态有值，窗口自然重新打开；库不另做窗口恢复。</p>
+  <p>App 退出时系统会逐个关闭窗口。这不是用户在关窗，所以不写回状态，也不调用 <code>onDismiss</code>。用户关掉最后一个窗口、App 因此退出的，状态照常清掉，而且在 App 收到「将要退出」之前就清好。窗口正在换内容时退出，状态保持新的那一项。模型把「哪些窗口开着」存下来的 App，下次启动时状态有值，窗口自然重新打开；库不另做窗口恢复。</p>
   <h3>顺带修的两个旧 bug</h3>
   <p>显示普通窗口之前，把 <code>isReleasedWhenClosed</code> 设成 <code>false</code>：窗口由库持有，AppKit 不该再释放一次。独立窗口同样处理。以窗口为内容的 <code>sheet</code> 没有这个问题（测试确认过），不改。</p>
   <p>带 popover 的窗口关闭、或带 popover 的 sheet 收起后，popover 跟着消失，它的状态却一直说还开着。改成随窗口关掉 popover。</p>
@@ -573,7 +573,7 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
       <p>窗口关闭时一起结束的东西：</p>
       <ul>
         <li>它的 sheet，连同 sheet 上的 sheet。由视图控制器弹出的 sheet 要让弹出者 <code>dismiss</code>，直接 <code>endSheet</code> 会让视图控制器一直算作已弹出。</li>
-        <li>窗口里各个视图控制器弹出的 popover 等。从视图树上找视图控制器（视图的 <code>nextResponder</code>），窗口没有设 <code>contentViewController</code> 也找得到。</li>
+        <li>窗口里各个视图控制器弹出的 popover 等。从视图树上找视图控制器（视图的 <code>nextResponder</code>），窗口没有设 <code>contentViewController</code> 也找得到。用自定义动画就地显示在 sheet 里的也算。</li>
         <li>用 <code>popover(isPresented:)</code> 弹出的 popover 自己看着所在的窗口，不靠窗口来关。</li>
       </ul>
     </div>
@@ -694,6 +694,7 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
         <li>窗口关闭时，里面的 popover 和视图控制器弹出的 popover，状态都清掉，不论谁关的窗口。</li>
         <li>App 退出时不清状态、不调用 <code>onDismiss</code>，最小化的窗口也一样。</li>
         <li>用户关掉最后一个窗口、App 因此退出时，<code>applicationWillTerminate(_:)</code> 里看到的状态已经清掉。</li>
+        <li>换标识、旧窗口刚关掉时 App 退出，状态仍是新的那一项。</li>
         <li>打开 <code>AppKitPlus</code> trait 时，窗口与控制器的内容都能用 <code>traitCollection.dismiss()</code> 关窗。</li>
       </ul>
     </div>

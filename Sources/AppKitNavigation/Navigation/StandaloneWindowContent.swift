@@ -102,13 +102,15 @@
 
   extension NSView {
     /// Dismisses what the view controllers of this view and its subviews present, other than as a
-    /// sheet.
+    /// sheet of their window.
     fileprivate func appKitNavigationDismissPresentedViewControllers() {
       // NB: A view controller is its view's next responder. Its window need not know about it.
       if let viewController = nextResponder as? NSViewController {
         for presentedViewController in viewController.presentedViewControllers ?? [] {
           let view = presentedViewController.viewIfLoaded
-          guard view?.window?.sheetParent == nil else { continue }
+          // NB: An animator of the app's own may have put it in this very window, which may be a
+          //     sheet itself.
+          guard view?.window === window || view?.window?.sheetParent == nil else { continue }
           view?.appKitNavigationDismissPresentedViewControllers()
           viewController.dismiss(presentedViewController)
         }

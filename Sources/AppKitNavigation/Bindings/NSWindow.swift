@@ -29,11 +29,15 @@ extension NSWindow {
     /// ``ObjectiveC/NSObject/windows(items:onDismiss:content:)``, that lets a model open a window
     /// or bring it back to the front with the same two lines.
     ///
+    /// A window that opens comes to the front, too. When a model opens windows and changes the bound
+    /// value in one go, the window it names has the last word, whichever comes first. Setting the
+    /// value it has already is no change, so a window that has focus does not keep it that way.
+    ///
     /// While another app is active, no window of this app has focus, so the bound value is `nil`
     /// then, and matches again once the user comes back. A window brought to the front in the
-    /// meantime shows a hidden app again, and receives focus when the app becomes active, unless the
-    /// user chooses another window then. This method never activates the app: call `NSApplication.activate()` as well when
-    /// a window should come up in front of other apps.
+    /// meantime shows a hidden app again, and receives focus when the app becomes active, unless
+    /// the user chooses another window then. This method never activates the app: call
+    /// `NSApplication.activate()` as well when a window should come up in front of other apps.
     ///
     /// Quitting the app leaves the bound value as it is. An app that saves its model has the same
     /// window in front the next time it is launched.

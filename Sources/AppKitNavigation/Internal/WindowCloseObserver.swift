@@ -6,6 +6,8 @@
   @MainActor
   final class WindowCloseObserver {
     private var observers: [NotificationObserver] = []
+    /// Whether what a window's close leads to is running because the app quits.
+    private static var isQuitting = false
 
     /// Calls `willClose` as `window` starts to close, and `didClose` once it has left the screen.
     ///
@@ -20,6 +22,9 @@
       willClose: @escaping @MainActor () -> Void = {},
       didClose: @escaping @MainActor () -> Void
     ) -> @MainActor () -> Void {
+      // NB: A window that takes the place of the one that just closed is closed by quitting as well,
+      //     and it is too late to be told of that.
+      guard !isQuitting else { return {} }
       // NB: The handlers keep the observer alive, until one of them has run.
       let observer = WindowCloseObserver()
       observer.observers = [
@@ -61,7 +66,11 @@
     ) -> NotificationObserver {
       NotificationObserver(
         name: NSApplication.willTerminateNotification, object: NSApplication.shared
-      ) { _ in body() }
+      ) { _ in
+        isQuitting = true
+        defer { isQuitting = false }
+        body()
+      }
     }
 
     /// Stops observing, and runs `body` before letting go of the observers: the handler that calls

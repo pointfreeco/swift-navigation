@@ -282,6 +282,47 @@
       }
     }
 
+    /// An animator of the app's own may show a view controller inside the window it is presented
+    /// from, which may be a sheet.
+    @MainActor
+    func testClosingThroughTheBindingEndsWhatItsSheetShowsInPlace() {
+      final class InPlaceAnimator: NSObject, NSViewControllerPresentationAnimator {
+        func animatePresentation(
+          of viewController: NSViewController, from fromViewController: NSViewController
+        ) {
+          fromViewController.view.addSubview(viewController.view)
+        }
+
+        func animateDismissal(
+          of viewController: NSViewController, from fromViewController: NSViewController
+        ) {
+          viewController.view.removeFromSuperview()
+        }
+      }
+      let host = NSObject()
+      let window = makeWindow()
+      let sheetContent = makeViewController()
+      let sheetWindow = NSWindow(contentViewController: sheetContent)
+      let child = makeViewController(width: 80, height: 40)
+      @UIBinding var isPresented = true
+      @UIBinding var isSheetPresented = true
+      @UIBinding var isChildPresented = true
+      host.window(isPresented: $isPresented) { window }
+      window.sheet(isPresented: $isSheetPresented) { sheetWindow }
+      sheetContent.present(isPresented: $isChildPresented, style: .custom(InPlaceAnimator())) {
+        child
+      }
+      XCTAssertTrue(
+        waitUntil { child.viewIfLoaded?.window === sheetWindow && sheetWindow.isVisible },
+        "The view controller never appeared"
+      )
+
+      isPresented = false
+
+      XCTAssertTrue(waitUntil { !window.isVisible }, "The window never closed")
+      XCTAssertTrue(waitUntil { !isChildPresented }, "The view controller's binding says it is up")
+    }
+
     @MainActor
     func testClosingThroughTheBindingEndsAPopoverInItsSheet() {
       let host = NSObject()

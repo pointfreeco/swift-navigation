@@ -22,6 +22,63 @@
         await MainActor.run { closeTheLastWindow() }
       }
     }
+
+    /// The first item's window is on its way out, and the second one's has not opened yet.
+    @Test("quitting while one item's window takes the place of another's leaves the state as it is")
+    func quittingWhileTheItemChanges() async throws {
+      await #expect(processExitsWith: .success) {
+        // NB: From the run loop, so that the main queue goes on running what 'observe' puts there.
+        RunLoop.main.perform {
+          MainActor.assumeIsolated { quitWhileTheItemChanges() }
+        }
+        try? await Task.sleep(for: .seconds(8))
+        _exit(EXIT_FAILURE)
+      }
+    }
+  }
+
+  private struct Item: Identifiable {
+    let id: Int
+  }
+
+  @Observable
+  private final class ItemModel {
+    var item: Item? = Item(id: 1) {
+      didSet {
+        if item == nil { _exit(EXIT_FAILURE) }
+      }
+    }
+  }
+
+  private final class QuitWhenClosed: NSObject, NSWindowDelegate {
+    func windowWillClose(_ notification: Notification) {
+      // NB: Once 'close()' has returned, and before the run loop gets to wait.
+      RunLoop.main.perform {
+        MainActor.assumeIsolated { NSApplication.shared.terminate(nil) }
+      }
+    }
+  }
+
+  /// Changes the item a window is shown for, and quits as soon as the first window has closed. The
+  /// process exits with a failure when the state changes on the way out.
+  @MainActor
+  private func quitWhileTheItemChanges() {
+    let host = NSObject()
+    let firstWindow = makeWindow()
+    let quitWhenClosed = QuitWhenClosed()
+    firstWindow.delegate = quitWhenClosed
+    @UIBindable var model = ItemModel()
+    host.window(item: $model.item) { (item: Item) in
+      item.id == 1 ? firstWindow : makeWindow()
+    }
+    spinRunLoop(until: { firstWindow.isVisible })
+    precondition(firstWindow.isVisible, "The first window never appeared")
+
+    model.item = Item(id: 2)
+    let deadline = Date(timeIntervalSinceNow: 3)
+    spinRunLoop(until: { Date() >= deadline })
+    withExtendedLifetime((host, quitWhenClosed)) {}
+    preconditionFailure("The app did not quit")
   }
 
   /// Runs an app that quits after its last window closes, and closes the one it has. The process
