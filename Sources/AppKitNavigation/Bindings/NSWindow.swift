@@ -31,8 +31,8 @@ extension NSWindow {
     ///
     /// While another app is active, no window of this app has focus, so the bound value is `nil`
     /// then, and matches again once the user comes back. A window brought to the front in the
-    /// meantime receives focus when the app becomes active, unless the user chooses another window
-    /// then. This method never activates the app: call `NSApplication.activate()` as well when
+    /// meantime shows a hidden app again, and receives focus when the app becomes active, unless the
+    /// user chooses another window then. This method never activates the app: call `NSApplication.activate()` as well when
     /// a window should come up in front of other apps.
     ///
     /// Quitting the app leaves the bound value as it is. An app that saves its model has the same
@@ -67,6 +67,11 @@ extension NSWindow {
                 guard focus.wrappedValue == value else { return }
                 focus.wrappedValue = nil
             }
+        }
+        if hasFocus, focus.wrappedValue == nil {
+            // NB: Nothing is going to report focus the window already has. A state that names
+            //     another window asks for that one, and is left alone.
+            focus.wrappedValue = value
         }
         let bindingToken = observe {
             if focus.wrappedValue == value {
@@ -136,6 +141,9 @@ private final class WindowFocusObserver {
     /// Whether the window was brought to the front without receiving focus, which it does once the
     /// app becomes active.
     private var isAwaitingFocus = false
+    /// Whether the window was open when the user hid the app. The windows of a hidden app are off
+    /// screen, the way closed ones are.
+    private var isOpenInHiddenApp = false
     private var notificationObservers: [NotificationObserver] = []
 
     /// - Parameters:
@@ -159,7 +167,23 @@ private final class WindowFocusObserver {
         notificationObservers.append(
             NotificationObserver(name: NSWindow.willCloseNotification, object: window) {
                 [weak self] _ in
+                self?.isOpenInHiddenApp = false
                 self?.giveUpAwaitingFocus()
+            }
+        )
+        notificationObservers.append(
+            NotificationObserver(
+                name: NSApplication.willHideNotification, object: NSApplication.shared
+            ) { [weak self] _ in
+                guard let self else { return }
+                isOpenInHiddenApp = isWindowOpen
+            }
+        )
+        notificationObservers.append(
+            NotificationObserver(
+                name: NSApplication.didUnhideNotification, object: NSApplication.shared
+            ) { [weak self] _ in
+                self?.isOpenInHiddenApp = false
             }
         )
         // NB: Quitting closes every window, which is not the user leaving them.
@@ -219,7 +243,7 @@ private final class WindowFocusObserver {
 
     private var isWindowOpen: Bool {
         guard let window else { return false }
-        return window.isVisible || window.isMiniaturized
+        return window.isVisible || window.isMiniaturized || isOpenInHiddenApp
     }
 
     // MARK: - Reporting focus

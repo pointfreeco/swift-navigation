@@ -78,7 +78,9 @@
     case collectionView
     case savePanel
     case openPanel
+    case window
     case windows
+    case windowFocus
 
     /// The controls whose bindings are in place, kept alive so that the token is cancelled while
     /// its control is still around.
@@ -149,11 +151,22 @@
         let openPanel = NSOpenPanel()
         token = openPanel.bind(urls: $urls)
         control = openPanel
+      case .window:
+        @UIBinding var isPresented = true
+        let owner = NSObject()
+        token = owner.window(isPresented: $isPresented) { NSWindow() }
+        control = owner
       case .windows:
         @UIBinding var identifiers = [1, 2]
         let owner = NSObject()
         token = owner.windows(items: $identifiers, id: \.self) { _ in NSWindow() }
         control = owner
+      case .windowFocus:
+        // NB: Still waiting for its window to be shown when the token is cancelled.
+        @UIBinding var isFocused = true
+        let window = NSWindow()
+        token = window.bind(focus: $isFocused)
+        control = window
       }
       Self.boundControls.append(control)
       return token

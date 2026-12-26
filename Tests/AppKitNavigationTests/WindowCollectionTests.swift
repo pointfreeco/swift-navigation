@@ -137,14 +137,25 @@
       notes = [Note(id: 1)]
       XCTAssertTrue(waitUntil { log.madeCount(1) == 2 && log.isOpen(1) }, "It never came back")
 
-      // Back while the window is on its way out.
-      log.windows[1]?.last?.close()
-      notes = [Note(id: 1), Note(id: 2)]
-      XCTAssertTrue(waitUntil { log.isOpen(2) })
-      spinRunLoop(for: 0.3)
-      XCTAssertEqual(
-        notes.map(\.id).filter(log.isOpen), notes.map(\.id), "An element was left without a window"
-      )
+    }
+
+    @MainActor
+    func testAnElementThatComesBackWhileItsWindowIsClosingHasAWindowAgain() throws {
+      let host = NSObject()
+      let log = WindowLog()
+      @UIBinding var notes = [Note(id: 1)]
+      host.windows(items: $notes) { self.makeWindow(for: $0.id, log: log) }
+      XCTAssertTrue(waitUntil { log.isOpen(1) })
+      // Posted from inside the close that removing the element leads to.
+      let firstWindow = try XCTUnwrap(log.windows[1]?.last)
+      whenClosing(firstWindow) { notes = [Note(id: 1, title: "Back")] }
+
+      notes = []
+
+      XCTAssertTrue(waitUntil { log.madeCount(1) == 2 && log.isOpen(1) }, "It never came back")
+      spinRunLoop(for: 0.2)
+      XCTAssertEqual(notes.map(\.title), ["Back"])
+      XCTAssertFalse(firstWindow.isVisible)
     }
 
     @MainActor

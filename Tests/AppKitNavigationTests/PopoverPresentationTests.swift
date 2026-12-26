@@ -170,6 +170,28 @@
     }
 
     @MainActor
+    func testClosingTheWindowOfAPopoverEndsThePopover() {
+      let host = makeHost()
+      let recorder = recordShownPopovers()
+      @UIBinding var isPresented = true
+      var dismissCount = 0
+      host.view.popover(
+        isPresented: $isPresented,
+        behavior: .applicationDefined,
+        onDismiss: { dismissCount += 1 }
+      ) { self.makeViewController() }
+      XCTAssertTrue(
+        waitUntil { recorder.shownPopovers.first?.isShown == true }, "The popover never appeared"
+      )
+
+      host.window.close()
+
+      XCTAssertTrue(waitUntil { !isPresented }, "The binding still says the popover is up")
+      XCTAssertEqual(dismissCount, 1)
+      XCTAssertEqual(recorder.shownPopovers.first?.isShown, false)
+    }
+
+    @MainActor
     func testPopoverWaitsUntilItsWindowIsOnScreen() {
       let viewController = makeViewController(width: 480, height: 320)
       let window = NSWindow(contentViewController: viewController)

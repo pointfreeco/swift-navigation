@@ -109,6 +109,33 @@
       XCTAssertTrue(waitUntil { library.attachedSheet == nil })
     }
 
+    @MainActor
+    func testBindingAWindowThatHasFocusSetsTheState() {
+      let focus = KeyboardFocus()
+      let library = makeWindow(focus)
+      library.makeKeyAndOrderFront(nil)
+      @UIBinding var isFocused = false
+      library.bind(focus: $isFocused)
+      XCTAssertTrue(isFocused, "The state does not know which window has the focus")
+    }
+
+    /// The state asked for another window before this one was bound, which is not to be forgotten.
+    @MainActor
+    func testBindingAWindowThatHasFocusLeavesAStateThatNamesAnotherAlone() {
+      let focus = KeyboardFocus()
+      let library = makeWindow(focus)
+      let activity = makeWindow(focus)
+      activity.orderFront(nil)
+      library.makeKeyAndOrderFront(nil)
+      @UIBinding var focusedPane: Pane? = .activity
+      library.bind(focus: $focusedPane, equals: .library)
+      XCTAssertEqual(focusedPane, .activity)
+
+      activity.bind(focus: $focusedPane, equals: .activity)
+      XCTAssertEqual(focus.keyWindow, activity)
+      XCTAssertEqual(focusedPane, .activity)
+    }
+
     // MARK: - From the state to the window
 
     @MainActor
@@ -125,7 +152,7 @@
       focusedPane = .library
 
       XCTAssertTrue(waitUntil { focus.keyWindow === library }, "The window never got the focus")
-      spinRunLoop(for: 0.1)
+      settle()
       XCTAssertEqual(focusedPane, .library)
       XCTAssertEqual(focus.keyWindow, library)
     }
@@ -157,7 +184,7 @@
       library.makeKeyAndOrderFront(nil)
 
       isFocused = false
-      spinRunLoop(for: 0.1)
+      settle()
 
       XCTAssertEqual(focus.keyWindow, library)
       XCTAssertTrue(library.isVisible)
@@ -171,7 +198,7 @@
       activity.makeKeyAndOrderFront(nil)
       @UIBinding var isFocused = true
       library.bind(focus: $isFocused)
-      spinRunLoop(for: 0.1)
+      settle()
       XCTAssertFalse(library.isVisible, "Binding its focus opened a window")
       XCTAssertTrue(isFocused)
 
@@ -190,10 +217,10 @@
       @UIBinding var isFocused = true
       library.bind(focus: $isFocused)
       isFocused = false
-      spinRunLoop(for: 0.1)
+      settle()
 
       library.orderFront(nil)
-      spinRunLoop(for: 0.1)
+      settle()
 
       XCTAssertEqual(focus.keyWindow, activity)
       XCTAssertFalse(isFocused)
@@ -221,6 +248,35 @@
       focus.activateApp()
       XCTAssertEqual(focusedPane, .activity)
       XCTAssertEqual(focus.keyWindow, activity)
+    }
+
+    /// A hidden app has no window on screen, but its windows are still open.
+    @MainActor
+    func testAWindowAskedForWhileTheAppIsHiddenReceivesFocusWithTheApp() {
+      let focus = KeyboardFocus()
+      let library = makeWindow(focus)
+      let activity = makeWindow(focus)
+      let closed = makeWindow(focus)
+      @UIBinding var focusedPane: Pane?
+      library.bind(focus: $focusedPane, equals: .library)
+      activity.bind(focus: $focusedPane, equals: .activity)
+      closed.bind(focus: $focusedPane, equals: .settings)
+      library.makeKeyAndOrderFront(nil)
+      activity.makeKeyAndOrderFront(nil)
+      focus.hideApp()
+      XCTAssertNil(focusedPane)
+
+      focusedPane = .library
+      settle()
+      focus.activateApp()
+      settle()
+      XCTAssertEqual(focus.keyWindow, library, "The window that was asked for stayed in the back")
+      XCTAssertEqual(focusedPane, .library)
+
+      focus.hideApp()
+      focusedPane = .settings
+      settle()
+      XCTAssertFalse(closed.isVisible, "Asking for its focus opened a window")
     }
 
     @MainActor
@@ -316,7 +372,7 @@
           windows[pane] = window
           return window
         }
-        spinRunLoop(for: 0.1)
+        settle()
 
         XCTAssertEqual(windows.values.filter(\.isVisible).count, 3)
         XCTAssertEqual(focusedPane, .activity, "app active: \(isAppActive)")
@@ -337,7 +393,7 @@
         window.bind(focus: $focusedPane, equals: pane)
         return window
       }
-      spinRunLoop(for: 0.1)
+      settle()
 
       XCTAssertEqual(focusedPane, .activity)
     }
@@ -435,6 +491,7 @@
     /// The window that is in front, which becomes the key window when the app becomes active.
     private(set) weak var frontWindow: NSWindow?
     private var isAppActive = true
+    fileprivate private(set) var isAppHidden = false
 
     init() {
       Self.current = self
@@ -467,6 +524,8 @@
     }
 
     func bringForward(_ window: NSWindow) {
+      // NB: Ordering a window of a hidden app in shows the app, without making it active.
+      unhideApp()
       frontWindow = window
       if isAppActive {
         makeKey(window)
@@ -494,7 +553,24 @@
       makeKey(nil)
     }
 
+    func hideApp() {
+      NotificationCenter.default.post(
+        name: NSApplication.willHideNotification, object: NSApplication.shared
+      )
+      isAppHidden = true
+      deactivateApp()
+    }
+
+    private func unhideApp() {
+      guard isAppHidden else { return }
+      isAppHidden = false
+      NotificationCenter.default.post(
+        name: NSApplication.didUnhideNotification, object: NSApplication.shared
+      )
+    }
+
     func activateApp(clicking window: NSWindow? = nil) {
+      unhideApp()
       isAppActive = true
       if let window {
         frontWindow = window
@@ -516,6 +592,8 @@
     var keyboardFocus: KeyboardFocus?
 
     override var isKeyWindow: Bool { keyboardFocus?.informedKeyWindow === self }
+
+    override var isVisible: Bool { super.isVisible && keyboardFocus?.isAppHidden != true }
 
     override func makeKeyAndOrderFront(_ sender: Any?) {
       super.makeKeyAndOrderFront(sender)

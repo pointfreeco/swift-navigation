@@ -78,11 +78,20 @@
       close()
     }
 
-    /// Ends the sheets attached to the window. Closing a window takes its sheets off screen, but
-    /// never tells whoever attached them, whose state would go on saying they are up.
+    /// Ends the sheets attached to the window, and the sheets attached to those. Closing a window
+    /// takes its sheets off screen, but never tells whoever attached them, whose state would go on
+    /// saying they are up.
     fileprivate func appKitNavigationEndSheets() {
       for sheet in sheets {
-        endSheet(sheet)
+        sheet.appKitNavigationEndSheets()
+        if let viewController = sheet.contentViewController,
+          let presentingViewController = viewController.presentingViewController
+        {
+          // NB: Ending the sheet would leave the view controller presented.
+          presentingViewController.dismiss(viewController)
+        } else {
+          endSheet(sheet)
+        }
       }
     }
   }

@@ -451,6 +451,8 @@
   private final class PopoverContent {
     let popover = NSPopover()
     var closeObserver: NotificationObserver?
+    /// Stops waiting for the window the popover belongs to to close.
+    var stopObservingWindow: (@MainActor () -> Void)?
     var didEnd: (@MainActor () -> Void)?
 
     init(viewController: NSViewController) {
@@ -461,6 +463,8 @@
     func finish() {
       closeObserver?.invalidate()
       closeObserver = nil
+      stopObservingWindow?()
+      stopObservingWindow = nil
       let didEnd = didEnd
       self.didEnd = nil
       didEnd?()
@@ -501,6 +505,17 @@
         content?.finish()
       }
       anchor.show(popover)
+      // NB: A window that closes takes its popover off screen without closing it.
+      if let window = popover.contentViewController?.viewIfLoaded?.window?.parent {
+        content.stopObservingWindow = WindowCloseObserver.observe(
+          window,
+          willClose: { [weak popover] in
+            popover?.animates = false
+            popover?.close()
+          },
+          didClose: {}
+        )
+      }
     }
 
     func end(_ content: PopoverContent, transaction: UITransaction) {

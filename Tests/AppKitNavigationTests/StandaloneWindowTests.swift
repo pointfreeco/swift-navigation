@@ -158,6 +158,27 @@
       XCTAssertEqual(dismissCount, 1)
     }
 
+    /// Content may be the same object every time. Off screen already, as a minimized window is, it
+    /// must still have finished closing before it is shown for the next item.
+    @MainActor
+    func testChangingTheItemOfAMinimizedWindowShowsTheSameWindowAgain() {
+      let host = NSObject()
+      let window = makeWindow()
+      window.styleMask.insert(.miniaturizable)
+      @UIBinding var item: Item? = Item(id: 1)
+      var dismissCount = 0
+      host.window(item: $item, onDismiss: { dismissCount += 1 }) { _ in window }
+      XCTAssertTrue(waitUntil { window.isVisible }, "The window never opened")
+      window.miniaturize(nil)
+      XCTAssertTrue(waitUntil { window.isMiniaturized && !window.isVisible })
+      item = Item(id: 2)
+      XCTAssertTrue(waitUntil { dismissCount == 1 }, "The first item never ended")
+      spinRunLoop(for: 0.3)
+
+      XCTAssertTrue(window.isVisible, "The window is not on screen for the second item")
+      XCTAssertEqual(item?.id, 2)
+    }
+
     @MainActor
     func testClosingThroughTheBindingEndsTheWindowsSheetAsWell() {
       let host = NSObject()
@@ -176,6 +197,76 @@
       XCTAssertTrue(waitUntil { !window.isVisible }, "The window never closed")
       XCTAssertTrue(waitUntil { !isSheetPresented }, "The sheet's binding still says it is up")
       XCTAssertFalse(sheetWindow.isVisible)
+    }
+
+    /// A sheet may have a sheet of its own.
+    @MainActor
+    func testClosingThroughTheBindingEndsNestedSheetsAsWell() {
+      let host = NSObject()
+      let window = makeWindow()
+      let sheetWindow = makeWindow()
+      let nestedSheetWindow = makeWindow()
+      @UIBinding var isPresented = true
+      @UIBinding var isSheetPresented = true
+      @UIBinding var isNestedSheetPresented = true
+      host.window(isPresented: $isPresented) { window }
+      window.sheet(isPresented: $isSheetPresented) { sheetWindow }
+      sheetWindow.sheet(isPresented: $isNestedSheetPresented) { nestedSheetWindow }
+      XCTAssertTrue(
+        waitUntil { sheetWindow.attachedSheet === nestedSheetWindow }, "The sheets never appeared"
+      )
+
+      isPresented = false
+
+      XCTAssertTrue(waitUntil { !window.isVisible }, "The window never closed")
+      XCTAssertTrue(waitUntil { !isSheetPresented }, "The sheet's binding still says it is up")
+      XCTAssertTrue(
+        waitUntil { !isNestedSheetPresented }, "The nested sheet's binding still says it is up"
+      )
+      XCTAssertFalse(nestedSheetWindow.isVisible)
+    }
+
+    /// A view controller in the window presents its sheet through AppKit's own presentation.
+    @MainActor
+    func testClosingThroughTheBindingEndsASheetItsContentPresented() {
+      let host = NSObject()
+      let content = makeViewController()
+      let window = NSWindow(contentViewController: content)
+      let child = makeViewController()
+      @UIBinding var isPresented = true
+      @UIBinding var isSheetPresented = true
+      host.window(isPresented: $isPresented) { window }
+      content.present(isPresented: $isSheetPresented, style: .sheet) { child }
+      XCTAssertTrue(
+        waitUntil { child.view.window?.isVisible == true }, "The sheet never appeared"
+      )
+
+      isPresented = false
+
+      XCTAssertTrue(waitUntil { !window.isVisible }, "The window never closed")
+      XCTAssertTrue(waitUntil { !isSheetPresented }, "The sheet's binding still says it is up")
+    }
+
+    @MainActor
+    func testClosingThroughTheBindingEndsAPopoverInTheWindow() {
+      let host = NSObject()
+      let content = makeViewController()
+      let window = NSWindow(contentViewController: content)
+      let popovers = recordShownPopovers()
+      @UIBinding var isPresented = true
+      @UIBinding var isPopoverPresented = true
+      host.window(isPresented: $isPresented) { window }
+      content.view.popover(isPresented: $isPopoverPresented, preferredEdge: .maxY) {
+        self.makeViewController(width: 80, height: 40)
+      }
+      XCTAssertTrue(
+        waitUntil { popovers.shownPopovers.last?.isShown == true }, "The popover never appeared"
+      )
+
+      isPresented = false
+
+      XCTAssertTrue(waitUntil { !window.isVisible }, "The window never closed")
+      XCTAssertTrue(waitUntil { !isPopoverPresented }, "The popover's binding still says it is up")
     }
 
     // MARK: - Content
