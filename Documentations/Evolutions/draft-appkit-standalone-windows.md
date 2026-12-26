@@ -48,12 +48,13 @@
 - **前人怎么做的**：
   - SwiftUI 的 `WindowGroup(for:)` 一个值一个窗口，`openWindow(value:)` 遇到已经开着的就提到最前；`Window` 是全局唯一的窗口。两者都不提供「哪些窗口开着」的绑定。
   - RxAppKit 只有窗口的几个通知事件，没有开关窗口的接口。
-- **小实验**（`/tmp/spikes/StandaloneWindow`，一次性程序，macOS 26.6.2 虚拟机；macOS 27 上还没跑出结果，下面的结论在 27 上先当推测，动手前补上）：
+- **小实验**（`/tmp/spikes/StandaloneWindow`，一次性程序；macOS 26.6.2 虚拟机与 macOS 27.2.1 上结论相同，只在一处跑过的另外注明）：
   - **小实验：窗口保留默认的 `isReleasedWhenClosed`，关掉会怎样** —— 做法：新建窗口、显示、`close()`、放掉引用；结论：窗口被多释放一次，App 迟早崩溃，窗口交给 `NSWindowController` 管时不会；证据：`WindowProbe release` → `default isReleasedWhenClosed: true`，退出码 139；`WindowProbe releaseController` → 关了再开再关，退出码 0；`Facts` → 自己还持有一份的窗口关掉后已经不在了。
   - **小实验：App 退出时窗口发不发关闭通知** —— 做法：开三个窗口，其中一个最小化，再 `terminate`；结论：先发 `willTerminate`，再给每个窗口各发一次 `willClose`。不区分的话，退出时会把「哪些窗口开着」清空，App 就没法靠模型在下次启动时恢复；证据：`WindowProbe terminate`、`WindowProbe more` 的通知顺序。
   - **小实验：窗口的焦点变化能不能得知** —— 做法：切换窗口、挂 sheet、弹 popover、最小化、切到后台；结论：前台时每次变化都有 `didResignKey` 与 `didBecomeKey`，前一个窗口先收到；切到后台时也发 `didResignKey`。挂上 sheet 后父窗口不再是 key，弹 popover 时仍是。对带 sheet 的窗口调用 `makeKeyAndOrderFront`，键盘交给它的 sheet；对最小化的窗口调用，会把它还原。
   - **小实验：App 不在前台时把窗口提到最前** —— 结论：窗口排到前面，但没有任何通知，`isKeyWindow` 仍是 `false`；等 App 回到前台，它才成为 key 并发通知。
   - **小实验：窗口挂着 sheet 时关掉它** —— 结论：直接 `close()`，sheet 跟着消失，但它的结束回调不会来；先 `endSheet` 再 `close()`，回调照常来。用户点关闭按钮时，挂着 sheet 的窗口不会关。
+  - **小实验：App 被隐藏（⌘H）时窗口是什么状态** —— 结论（macOS 26.6.2）：每个窗口的 `isVisible` 都变成 `false`，与关掉的窗口分不出来；这时对一个窗口调用 `makeKeyAndOrderFront`，App 会重新显示但不激活，等 App 回到前台，成为 key 的就是它。不提前调用的话，先成为 key 的是隐藏前的那个窗口。
   - **小实验：方法取名 `window`，会不会和 `NSView.window`、`NSWindowController.window` 冲突** —— 做法：写一批现有代码里常见的写法（`let w = window`、`guard let window`、`\.window`、`for w in NSApp.windows`），只做类型检查；结论：不冲突，Xcode 27.2 与 26.6 都没有报错和警告。
 
 ## 提议方案
@@ -69,7 +70,7 @@
 - 闭包返回 `NSWindow` 或 `NSWindowController`，都由库持有到窗口关闭。用控制器时返回控制器本身，不要返回它的 `window`。
 - 闭包每次打开都会调用。想保留上次的内容和滚动位置，就每次返回同一个对象。
 - 由状态关窗时不问 `windowShouldClose(_:)`；用户点关闭按钮时照常问，窗口不肯关，状态就不变。
-- 关窗之前先结束挂在它上面的 sheet，让 sheet 自己的状态也跟着清掉。
+- 窗口关闭时，挂在它上面的 sheet、popover 和内容视图控制器弹出的东西一起结束，它们各自的状态也跟着清掉；sheet 上再挂的 sheet 也算。
 
 ### 一项一个窗口
 
@@ -88,6 +89,8 @@
 - 状态变成对应的值时，把窗口提到最前，最小化的会还原。这就是「再次打开就提到最前」：模型里把那一项加进数组（已经在就不加），再把焦点设成它。
 - 切到别的 App 时写回 `nil`，切回来再写入。所以从菜单栏图标里再次打开时，值一定有变化，窗口一定会被提到最前。
 - 状态已经是对应的值、窗口还没显示的，等它显示时再给它焦点；焦点绑定本身不会打开窗口。
+- 绑定时窗口已经有焦点，而状态是 `nil`，就写入对应的值；状态指着别的窗口时不动它。
+- App 被隐藏时，开着的窗口仍算开着：把状态设成它，App 会重新显示，回到前台后它有焦点。
 - App 不在前台时，窗口先排到前面，等 App 回到前台才真正得到焦点；如果那时用户点的是别的窗口，就写回 `nil`。
 - 把状态设成 `nil` 不会移动任何窗口。
 
@@ -95,9 +98,11 @@
 
 App 退出时系统会逐个关闭窗口。这不是用户在关窗，所以不写回状态，也不调用 `onDismiss`。模型把「哪些窗口开着」存下来的 App，下次启动时状态有值，窗口自然重新打开；库不另做窗口恢复。
 
-### 修 `modal` 与 `modalSession`
+### 顺带修的两个旧 bug
 
 显示普通窗口之前，把 `isReleasedWhenClosed` 设成 `false`：窗口由库持有，AppKit 不该再释放一次。独立窗口同样处理。以窗口为内容的 `sheet` 没有这个问题（测试确认过），不改。
+
+带 popover 的窗口关闭后，popover 跟着消失，它的状态却一直说还开着。改成窗口关闭时先关掉 popover。
 
 ### 非目标
 
@@ -123,6 +128,9 @@ App 退出时系统会逐个关闭窗口。这不是用户在关窗，所以不�
 | `Sources/AppKitNavigation/Bindings/NSWindow.swift` · `NSWindow` | 新增 | `bind(focus:equals:)`、`bind(focus:)`、`unbindFocus()`，私有的 `WindowFocusObserver` | 焦点与提到最前 | 4 |
 | 同上 · `WindowFocusBatch` | 新增 | 一次打开几个窗口时，等都开了再看谁有焦点 | 状态指定的窗口不被后开的盖过 | 4 |
 | `Sources/AppKitNavigation/Internal/NotificationObserver.swift` · `NotificationObserver` | 修改 | 可以不限定发送者 | 要听任何窗口的焦点变化 | 4 |
+| `Sources/AppKitNavigation/Navigation/Popover.swift` · `PopoverStyle`、`PopoverContent` | 修改 | 用 `WindowCloseObserver` 看着 popover 所在的窗口，窗口关闭时关掉 popover | 否则 popover 的状态一直是开着 | 2 |
+| `Tests/AppKitNavigationTests/PopoverPresentationTests.swift` | 修改 | 所在窗口关闭的测试 | `main` 上也有的 bug | 2 |
+| `Tests/AppKitNavigationTests/PresentationTestSupport.swift` | 修改 | 加 `whenClosing(_:_:)`、`settle()` | 几个新测试共用 | 2、3、4 |
 | `Tests/AppKitNavigationTests/ClosedWindowLifetimeTests.swift` | 新增 | 默认设置的窗口关掉后，还持有它的人手里的窗口仍在 | 覆盖步骤 1、2 | 1、2 |
 | `Tests/AppKitNavigationTests/QuittingTests.swift` | 新增 | 在子进程里带着打开的、最小化的窗口退出 | 退出只能在单独的进程里测 | 2 |
 | `Tests/AppKitNavigationTests/StandaloneWindowTests.swift` | 新增 | 单个窗口的测试 | 覆盖步骤 2 | 2 |
@@ -339,7 +347,7 @@ windows(items: $model.openLogs, id: \.self) { [unowned self] entityID in
 
 `WindowCloseObserver` 同时听两个通知：
 
-- `NSWindow.willCloseNotification`（只听这个窗口）：停止观察，用 `RunLoopWait.until` 等窗口下屏，再调用闭包。最小化的窗口本来就不在屏上，会立刻调用。
+- `NSWindow.willCloseNotification`（只听这个窗口）：停止观察，用 `RunLoopWait.until` 等窗口下屏，再调用闭包。最小化的窗口本来就不在屏上，也要等 `close()` 返回之后：在通知里就换内容，同一个窗口刚显示又会被 AppKit 收走。
 - `NSApplication.willTerminateNotification`：停止观察，不调用闭包。它先于各窗口的关闭通知到达。`applicationShouldTerminate(_:)` 拒绝退出时，它不会发出，窗口照常跟随状态。
 
 ### 集合里的一项
@@ -363,7 +371,7 @@ extension RangeReplaceableCollection {
 
 - 判定：`isKeyWindow`，或者 `sheets` 里有一个有焦点。popover 出现时窗口仍是 key，不用另外处理。sheet 出现的一瞬间，父窗口已经报告失去焦点，`NSApp.keyWindow` 也已是 sheet，sheet 自己的 `isKeyWindow` 却还是 `false`，所以还要看 `NSApp.keyWindow` 是不是它，否则状态会闪一下 `nil`。
 - 任何窗口发出 `didBecomeKey`、`didResignKey` 时重新判定，变了才写。`didResignKey` 先到，写回 `nil` 时只在状态仍是自己的值才写，所以从一个绑定的窗口切到另一个，最后留下的是新窗口的值。
-- 状态变成自己的值时：窗口在屏上或已最小化，立刻 `makeKeyAndOrderFront(nil)`；否则用 `RunLoopWait.until` 等它显示，状态变走就取消。
+- 状态变成自己的值时：窗口在屏上、已最小化，或者 App 隐藏前是开着的，立刻 `makeKeyAndOrderFront(nil)`；否则用 `RunLoopWait.until` 等它显示，状态变走就取消。
 - App 不在前台时提到最前，不会成为 key。记下「在等 App 回到前台」；之后如果是别的窗口成为 key，把状态写回 `nil`。
 - 窗口关闭时如果还在等，也写回 `nil`。App 退出时停止观察，不写回。
 - 每个窗口一打开就成为 key。`windows(items:)` 一次打开几个时，包在 `WindowFocusBatch` 里：等都打开了，先把状态指定的那个提到最前，再统一判定谁有焦点。否则后开的会把状态改成自己的值。
@@ -400,7 +408,9 @@ extension RangeReplaceableCollection {
      - 换标识时先关旧窗口，下屏后才开新窗口。
      - 宿主释放时窗口关闭。
      - 取消 token 后窗口留着，用户关闭时仍清状态。
-     - 挂着 sheet 时由状态关窗，sheet 的状态也清掉。
+     - 同一个窗口最小化后换标识，会为新的一项重新显示。
+     - 由状态关窗时，挂着的 sheet、sheet 上的 sheet、内容视图控制器弹出的 sheet，状态都清掉。
+     - 窗口关闭时，里面的 popover 和内容视图控制器弹出的 popover，状态都清掉，不论谁关的窗口。
      - App 退出时不清状态、不调用 `onDismiss`，最小化的窗口也一样。
      - 打开 `AppKitPlus` trait 时，窗口与控制器的内容都能用 `traitCollection.dismiss()` 关窗。
 3. **一项一个窗口** —— `WindowCollectionPresenter`、`BindingPresenter`、`windows(items:…)` 四个重载与测试
@@ -422,6 +432,8 @@ extension RangeReplaceableCollection {
      - 挂在窗口上的 sheet 接收键盘时，状态不变。
      - 状态已是自己的值而窗口还没显示，显示时得到焦点；几个窗口一起打开时，得到焦点的是状态指定的那个。
      - App 不在前台时提到最前，回到前台后别的窗口成为 key，状态写回 `nil`。
+     - App 被隐藏时设状态，回到前台后那个窗口有焦点；没打开过的窗口不会因此出现。
+     - 绑定时窗口已有焦点，状态写入它的值；状态指着别的窗口时不动。
      - 状态设成 `nil`，窗口不动。
      - 再绑一次换掉前一个；取消绑定后不再写回。
      - App 退出时不写回。

@@ -250,7 +250,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li>闭包返回 <code>NSWindow</code> 或 <code>NSWindowController</code>，都由库持有到窗口关闭。用控制器时返回控制器本身，不要返回它的 <code>window</code>。</li>
     <li>闭包每次打开都会调用。想保留上次的内容和滚动位置，就每次返回同一个对象。</li>
     <li>由状态关窗时不问 <code>windowShouldClose(_:)</code>；用户点关闭按钮时照常问，窗口不肯关，状态就不变。</li>
-    <li>关窗之前先结束挂在它上面的 sheet，让 sheet 自己的状态也跟着清掉。</li>
+    <li>窗口关闭时，挂在它上面的 sheet、popover 和内容视图控制器弹出的东西一起结束，它们各自的状态也跟着清掉；sheet 上再挂的 sheet 也算。</li>
   </ul>
   <h3>一项一个窗口</h3>
   <p><code>windows(items:)</code> 绑定一个数组，数组里每一项各有一个窗口：</p>
@@ -267,13 +267,16 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li>状态变成对应的值时，把窗口提到最前，最小化的会还原。这就是「再次打开就提到最前」：模型里把那一项加进数组（已经在就不加），再把焦点设成它。</li>
     <li>切到别的 App 时写回 <code>nil</code>，切回来再写入。所以从菜单栏图标里再次打开时，值一定有变化，窗口一定会被提到最前。</li>
     <li>状态已经是对应的值、窗口还没显示的，等它显示时再给它焦点；焦点绑定本身不会打开窗口。</li>
+    <li>绑定时窗口已经有焦点，而状态是 <code>nil</code>，就写入对应的值；状态指着别的窗口时不动它。</li>
+    <li>App 被隐藏时，开着的窗口仍算开着：把状态设成它，App 会重新显示，回到前台后它有焦点。</li>
     <li>App 不在前台时，窗口先排到前面，等 App 回到前台才真正得到焦点；如果那时用户点的是别的窗口，就写回 <code>nil</code>。</li>
     <li>把状态设成 <code>nil</code> 不会移动任何窗口。</li>
   </ul>
   <h3>退出时不清状态</h3>
   <p>App 退出时系统会逐个关闭窗口。这不是用户在关窗，所以不写回状态，也不调用 <code>onDismiss</code>。模型把「哪些窗口开着」存下来的 App，下次启动时状态有值，窗口自然重新打开；库不另做窗口恢复。</p>
-  <h3>修 <code>modal</code> 与 <code>modalSession</code></h3>
+  <h3>顺带修的两个旧 bug</h3>
   <p>显示普通窗口之前，把 <code>isReleasedWhenClosed</code> 设成 <code>false</code>：窗口由库持有，AppKit 不该再释放一次。独立窗口同样处理。以窗口为内容的 <code>sheet</code> 没有这个问题（测试确认过），不改。</p>
+  <p>带 popover 的窗口关闭后，popover 跟着消失，它的状态却一直说还开着。改成窗口关闭时先关掉 popover。</p>
   <h3>非目标</h3>
   <ul>
     <li><strong>激活 App</strong>：菜单栏类 App 要先切换激活策略再激活，做法各不相同，由 App 自己在打开窗口时调用 <code>NSApp.activate()</code>。</li>
@@ -445,6 +448,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Bindings/NSWindow.swift</code> · <code>NSWindow</code></td><td><span class="tag tag-added">新增</span></td><td><code>bind(focus:equals:)</code>、<code>bind(focus:)</code>、<code>unbindFocus()</code>，私有的 <code>WindowFocusObserver</code></td><td>焦点与提到最前</td><td class="numeric">4</td></tr>
       <tr><td>同上 · <code>WindowFocusBatch</code></td><td><span class="tag tag-added">新增</span></td><td>一次打开几个窗口时，等都开了再看谁有焦点</td><td>状态指定的窗口不被后开的盖过</td><td class="numeric">4</td></tr>
       <tr><td><code>Internal/NotificationObserver.swift</code> · <code>NotificationObserver</code></td><td><span class="tag tag-changed">修改</span></td><td>可以不限定发送者</td><td>要听任何窗口的焦点变化</td><td class="numeric">4</td></tr>
+      <tr><td><code>Navigation/Popover.swift</code> · <code>PopoverStyle</code>、<code>PopoverContent</code></td><td><span class="tag tag-changed">修改</span></td><td>用 <code>WindowCloseObserver</code> 看着 popover 所在的窗口，窗口关闭时关掉 popover</td><td>否则 popover 的状态一直是开着</td><td class="numeric">2</td></tr>
+      <tr><td><code>PopoverPresentationTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>所在窗口关闭的测试</td><td><code>main</code> 上也有的 bug</td><td class="numeric">2</td></tr>
+      <tr><td><code>PresentationTestSupport.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>whenClosing(_:_:)</code>、<code>settle()</code></td><td>几个新测试共用</td><td class="numeric">2、3、4</td></tr>
       <tr><td><code>ClosedWindowLifetimeTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>默认设置的窗口关掉后，还持有它的人手里的窗口仍在</td><td>覆盖步骤 1、2</td><td class="numeric">1、2</td></tr>
       <tr><td><code>QuittingTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>在子进程里带着打开的、最小化的窗口退出</td><td>退出只能在单独的进程里测</td><td class="numeric">2</td></tr>
       <tr><td><code>StandaloneWindowTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>单个窗口的测试</td><td>覆盖步骤 2</td><td class="numeric">2</td></tr>
@@ -557,7 +563,7 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
     <div class="details-body">
       <p><code>WindowCloseObserver</code> 同时听两个通知：</p>
       <ul>
-        <li><code>NSWindow.willCloseNotification</code>（只听这个窗口）：停止观察，用 <code>RunLoopWait.until</code> 等窗口下屏，再调用闭包。最小化的窗口本来就不在屏上，会立刻调用。</li>
+        <li><code>NSWindow.willCloseNotification</code>（只听这个窗口）：停止观察，用 <code>RunLoopWait.until</code> 等窗口下屏，再调用闭包。最小化的窗口本来就不在屏上，也要等 <code>close()</code> 返回之后：在通知里就换内容，同一个窗口刚显示又会被 AppKit 收走。</li>
         <li><code>NSApplication.willTerminateNotification</code>：停止观察，不调用闭包。它先于各窗口的关闭通知到达。<code>applicationShouldTerminate(_:)</code> 拒绝退出时，它不会发出，窗口照常跟随状态。</li>
       </ul>
     </div>
@@ -585,7 +591,7 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
       <ul>
         <li>判定：<code>isKeyWindow</code>，或者 <code>sheets</code> 里有一个有焦点。popover 出现时窗口仍是 key，不用另外处理。sheet 出现的一瞬间，父窗口已经报告失去焦点，<code>NSApp.keyWindow</code> 也已是 sheet，sheet 自己的 <code>isKeyWindow</code> 却还是 <code>false</code>，所以还要看 <code>NSApp.keyWindow</code> 是不是它，否则状态会闪一下 <code>nil</code>。</li>
         <li>任何窗口发出 <code>didBecomeKey</code>、<code>didResignKey</code> 时重新判定，变了才写。<code>didResignKey</code> 先到，写回 <code>nil</code> 时只在状态仍是自己的值才写，所以从一个绑定的窗口切到另一个，最后留下的是新窗口的值。</li>
-        <li>状态变成自己的值时：窗口在屏上或已最小化，立刻 <code>makeKeyAndOrderFront(nil)</code>；否则用 <code>RunLoopWait.until</code> 等它显示，状态变走就取消。</li>
+        <li>状态变成自己的值时：窗口在屏上、已最小化，或者 App 隐藏前是开着的，立刻 <code>makeKeyAndOrderFront(nil)</code>；否则用 <code>RunLoopWait.until</code> 等它显示，状态变走就取消。</li>
         <li>App 不在前台时提到最前，不会成为 key。记下「在等 App 回到前台」；之后如果是别的窗口成为 key，把状态写回 <code>nil</code>。</li>
         <li>窗口关闭时如果还在等，也写回 <code>nil</code>。App 退出时停止观察，不写回。</li>
         <li>每个窗口一打开就成为 key。<code>windows(items:)</code> 一次打开几个时，包在 <code>WindowFocusBatch</code> 里：等都打开了，先把状态指定的那个提到最前，再统一判定谁有焦点。否则后开的会把状态改成自己的值。</li>
@@ -597,7 +603,7 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
 <section id="research">
   <h2>前期调研</h2>
   <h3>小实验</h3>
-  <p><code>/tmp/spikes/StandaloneWindow</code>，一次性程序，macOS 26.6.2 虚拟机；macOS 27 上还没跑出结果，下面的结论在 27 上先当推测，动手前补上。</p>
+  <p><code>/tmp/spikes/StandaloneWindow</code>，一次性程序；macOS 26.6.2 虚拟机与 macOS 27.2.1 上结论相同，只在一处跑过的另外注明。</p>
   <div class="table-wrap">
   <table>
     <thead><tr><th>问题</th><th>结论</th><th>证据</th></tr></thead>
@@ -607,6 +613,7 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
       <tr><td>窗口的焦点变化能不能得知</td><td>前台时每次变化都有 <code>didResignKey</code> 与 <code>didBecomeKey</code>，前一个窗口先收到；切到后台时也发 <code>didResignKey</code>。挂上 sheet 后父窗口不再是 key，弹 popover 时仍是。对带 sheet 的窗口调用 <code>makeKeyAndOrderFront</code>，键盘交给它的 sheet；对最小化的窗口调用，会把它还原</td><td><code>WindowProbe key</code></td></tr>
       <tr><td>App 不在前台时把窗口提到最前</td><td>窗口排到前面，但没有任何通知，<code>isKeyWindow</code> 仍是 <code>false</code>；等 App 回到前台，它才成为 key 并发通知</td><td><code>WindowProbe key</code></td></tr>
       <tr><td>窗口挂着 sheet 时关掉它</td><td>直接 <code>close()</code>，sheet 跟着消失，但它的结束回调不会来；先 <code>endSheet</code> 再 <code>close()</code>，回调照常来。用户点关闭按钮时，挂着 sheet 的窗口不会关</td><td><code>WindowProbe key</code>、<code>more</code></td></tr>
+      <tr><td>App 被隐藏（⌘H）时窗口是什么状态</td><td>每个窗口的 <code>isVisible</code> 都变成 <code>false</code>，与关掉的窗口分不出来；这时对一个窗口调用 <code>makeKeyAndOrderFront</code>，App 会重新显示但不激活，等 App 回到前台，成为 key 的就是它。不提前调用的话，先成为 key 的是隐藏前的那个窗口</td><td>只在 macOS 26.6.2 上跑过</td></tr>
       <tr><td>方法取名 <code>window</code>，会不会和 <code>NSView.window</code>、<code>NSWindowController.window</code> 冲突</td><td>不冲突，Xcode 27.2 与 26.6 都没有报错和警告</td><td>一批现有代码里常见的写法（<code>let w = window</code>、<code>guard let window</code>、<code>\.window</code>、<code>for w in NSApp.windows</code>），只做类型检查</td></tr>
     </tbody>
   </table>
@@ -666,7 +673,9 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
         <li>换标识时先关旧窗口，下屏后才开新窗口。</li>
         <li>宿主释放时窗口关闭。</li>
         <li>取消 token 后窗口留着，用户关闭时仍清状态。</li>
-        <li>挂着 sheet 时由状态关窗，sheet 的状态也清掉。</li>
+        <li>同一个窗口最小化后换标识，会为新的一项重新显示。</li>
+        <li>由状态关窗时，挂着的 sheet、sheet 上的 sheet、内容视图控制器弹出的 sheet，状态都清掉。</li>
+        <li>窗口关闭时，里面的 popover 和内容视图控制器弹出的 popover，状态都清掉，不论谁关的窗口。</li>
         <li>App 退出时不清状态、不调用 <code>onDismiss</code>，最小化的窗口也一样。</li>
         <li>打开 <code>AppKitPlus</code> trait 时，窗口与控制器的内容都能用 <code>traitCollection.dismiss()</code> 关窗。</li>
       </ul>
@@ -700,6 +709,8 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
         <li>挂在窗口上的 sheet 接收键盘时，状态不变。</li>
         <li>状态已是自己的值而窗口还没显示，显示时得到焦点；几个窗口一起打开时，得到焦点的是状态指定的那个。</li>
         <li>App 不在前台时提到最前，回到前台后别的窗口成为 key，状态写回 <code>nil</code>。</li>
+        <li>App 被隐藏时设状态，回到前台后那个窗口有焦点；没打开过的窗口不会因此出现。</li>
+        <li>绑定时窗口已有焦点，状态写入它的值；状态指着别的窗口时不动。</li>
         <li>状态设成 <code>nil</code>，窗口不动。</li>
         <li>再绑一次换掉前一个；取消绑定后不再写回。</li>
         <li>App 退出时不写回。</li>

@@ -19,8 +19,9 @@
     /// ```
     ///
     /// Setting the binding to `true` opens the window in front of the others, and setting it to
-    /// `false` closes it, along with any sheet attached to it, without asking the window's
-    /// delegate. When the user closes the window, the binding is set to `false`. A delegate whose
+    /// `false` closes it without asking the window's delegate. When the user closes the window, the
+    /// binding is set to `false`. Either way, whatever a binding shows in the window, such as a
+    /// sheet or a popover, ends with it, and its binding is cleared as well. A delegate whose
     /// `windowShouldClose(_:)` keeps the user from closing the window leaves the binding as it is,
     /// and so does minimizing the window. When the object this is called on goes away, the window
     /// closes.
