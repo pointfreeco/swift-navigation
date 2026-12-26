@@ -74,24 +74,35 @@
     }
 
     func appKitNavigationCloseWindow() {
-      appKitNavigationEndSheets()
+      appKitNavigationEndPresentedContent()
       close()
     }
 
-    /// Ends the sheets attached to the window, and the sheets attached to those. Closing a window
-    /// takes its sheets off screen, but never tells whoever attached them, whose state would go on
-    /// saying they are up.
-    fileprivate func appKitNavigationEndSheets() {
+    /// Ends the sheets attached to the window, and what its view controllers present, along with
+    /// whatever those show in turn.
+    ///
+    /// Closing a window takes all of that off screen, but never tells whoever showed it, whose
+    /// state would go on saying it is up.
+    func appKitNavigationEndPresentedContent() {
       for sheet in sheets {
-        sheet.appKitNavigationEndSheets()
-        if let viewController = sheet.contentViewController,
-          let presentingViewController = viewController.presentingViewController
-        {
-          // NB: Ending the sheet would leave the view controller presented.
-          presentingViewController.dismiss(viewController)
-        } else {
-          endSheet(sheet)
-        }
+        sheet.appKitNavigationEndPresentedContent()
+        // NB: Ending the sheet a view controller is presented as would leave the view controller
+        //     presented.
+        guard sheet.contentViewController?.presentingViewController == nil else { continue }
+        endSheet(sheet)
+      }
+      contentViewController?.appKitNavigationDismissPresentedViewControllers()
+    }
+  }
+
+  extension NSViewController {
+    fileprivate func appKitNavigationDismissPresentedViewControllers() {
+      for viewController in presentedViewControllers ?? [] {
+        viewController.appKitNavigationDismissPresentedViewControllers()
+        dismiss(viewController)
+      }
+      for child in children {
+        child.appKitNavigationDismissPresentedViewControllers()
       }
     }
   }
@@ -104,7 +115,7 @@
     }
 
     func appKitNavigationCloseWindow() {
-      window?.appKitNavigationEndSheets()
+      window?.appKitNavigationEndPresentedContent()
       close()
     }
   }

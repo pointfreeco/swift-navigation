@@ -269,6 +269,32 @@
       XCTAssertTrue(waitUntil { !isPopoverPresented }, "The popover's binding still says it is up")
     }
 
+    @MainActor
+    func testTheUserClosingTheWindowEndsAPopoverItsContentPresented() {
+      let host = NSObject()
+      let content = makeViewController()
+      let window = NSWindow(contentViewController: content)
+      let popovers = recordShownPopovers()
+      @UIBinding var isPresented = true
+      @UIBinding var isPopoverPresented = true
+      host.window(isPresented: $isPresented) { window }
+      content.present(
+        isPresented: $isPopoverPresented,
+        style: .popover(
+          rect: content.view.bounds, view: content.view, preferredEdge: .maxY,
+          behavior: .applicationDefined
+        )
+      ) { self.makeViewController(width: 80, height: 40) }
+      XCTAssertTrue(
+        waitUntil { popovers.shownPopovers.last?.isShown == true }, "The popover never appeared"
+      )
+
+      window.close()
+
+      XCTAssertTrue(waitUntil { !isPresented }, "Closing the window did not write 'false' back")
+      XCTAssertTrue(waitUntil { !isPopoverPresented }, "The popover's binding still says it is up")
+    }
+
     // MARK: - Content
 
     @MainActor

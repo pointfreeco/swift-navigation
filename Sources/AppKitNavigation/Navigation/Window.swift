@@ -351,7 +351,12 @@
       window.appKitNavigationKeepWhenClosed()
       // NB: Only closing the window ends it. A window that is minimized, or that belongs to a
       //     hidden app, is off screen as well, but still open.
-      WindowCloseObserver.observe(window, didClose: didEnd)
+      WindowCloseObserver.observe(
+        window,
+        // NB: The user cannot close a window that has a sheet, but can close one with a popover.
+        willClose: { window.appKitNavigationEndPresentedContent() },
+        didClose: didEnd
+      )
       presentableContent.appKitNavigationShowWindow()
     }
 
