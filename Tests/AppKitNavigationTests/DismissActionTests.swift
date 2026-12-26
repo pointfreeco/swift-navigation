@@ -87,6 +87,33 @@
     }
 
     @MainActor
+    func testAStandaloneWindowDismissesItselfFromItsContent() {
+      let host = NSObject()
+      let window = makeWindow()
+      let contentView = NSView()
+      window.contentView = contentView
+      let controlledWindow = makeWindow()
+      let controlledContentView = NSView()
+      controlledWindow.contentView = controlledContentView
+      @UIBinding var isWindowPresented = true
+      @UIBinding var isControllerPresented = true
+      host.window(isPresented: $isWindowPresented) { window }
+      host.window(isPresented: $isControllerPresented) {
+        NSWindowController(window: controlledWindow)
+      }
+      XCTAssertTrue(waitUntil { window.isVisible && controlledWindow.isVisible })
+      spinRunLoop(for: 0.1)
+
+      contentView.traitCollection.dismiss()
+      XCTAssertTrue(waitUntil { !isWindowPresented }, "Dismissing did not write 'false' back")
+      XCTAssertTrue(isControllerPresented, "Dismissing one window ended the other")
+
+      controlledContentView.traitCollection.dismiss()
+      XCTAssertTrue(waitUntil { !isControllerPresented }, "Dismissing did not write 'false' back")
+      XCTAssertFalse(controlledWindow.isVisible)
+    }
+
+    @MainActor
     func testAModalWindowDismissesItself() {
       let host = NSObject()
       let window = makeWindow()

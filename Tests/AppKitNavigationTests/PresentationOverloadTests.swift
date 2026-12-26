@@ -19,11 +19,16 @@
     func testAClosureThatIgnoresItsItemPicksTheOverloadTakingTheItem() {
       let host = makeHost()
       @UIBinding var item: Item?
+      @UIBinding var items: [Item] = []
 
       host.window.modal(item: $item) { _ in NSAlert() }
       host.window.modal(item: $item, id: \.id) { _ in NSAlert() }
       host.window.modalSession(item: $item) { _ in NSWindow() }
       host.window.modalSession(item: $item, id: \.id) { _ in NSWindow() }
+      host.window.window(item: $item) { _ in NSWindow() }
+      host.window.window(item: $item, id: \.id) { _ in NSWindowController() }
+      host.window.windows(items: $items) { _ in NSWindow() }
+      host.window.windows(items: $items, id: \.id) { _ in NSWindowController() }
       host.window.sheet(item: $item) { _ in NSAlert() }
       host.window.sheet(item: $item, id: \.id) { _ in NSAlert() }
       host.view.popover(item: $item) { _ in NSViewController() }
@@ -44,9 +49,14 @@
     func testAClosureTakingABindingToTheItemPicksTheOverloadTakingABinding() {
       let host = makeHost()
       @UIBinding var item: Item?
+      @UIBinding var items: [Item] = []
 
       host.window.modal(item: $item) { $item in Self.makeAlert(for: $item) }
       host.window.sheet(item: $item, id: \.id) { $item in Self.makeAlert(for: $item) }
+      host.window.window(item: $item) { $item in Self.makeWindowController(for: $item) }
+      host.window.window(item: $item, id: \.id) { $item in Self.makeWindowController(for: $item) }
+      host.window.windows(items: $items) { $item in Self.makeWindowController(for: $item) }
+      host.window.windows(items: $items, id: \.id) { $item in Self.makeWindowController(for: $item) }
       host.view.popover(item: $item) { $item in Self.makeViewController(for: $item) }
       host.viewController.present(item: $item, style: .sheet) { $item in
         Self.makeViewController(for: $item)
@@ -76,6 +86,13 @@
       let alert = NSAlert()
       alert.messageText = "Item \(item.wrappedValue.id)"
       return alert
+    }
+
+    @MainActor
+    private static func makeWindowController(for item: UIBinding<Item>) -> NSWindowController {
+      let window = NSWindow()
+      window.title = "Item \(item.wrappedValue.id)"
+      return NSWindowController(window: window)
     }
 
     @MainActor

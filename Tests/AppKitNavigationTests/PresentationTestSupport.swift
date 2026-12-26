@@ -29,6 +29,19 @@
       }
     }
 
+    /// Spins the main run loop until what is queued on the main queue now has run, and the run loop
+    /// has then gone idle. However busy the machine is, that covers a re-run of 'observe' and
+    /// whatever waits for the end of a turn, where a fixed time may not.
+    @MainActor
+    func settle() {
+      for _ in 0..<2 {
+        let hasRun = Recorded(false)
+        DispatchQueue.main.async { MainActor.assumeIsolated { hasRun.value = true } }
+        _ = waitUntil { hasRun.value }
+        spinRunLoop(for: 0.02)
+      }
+    }
+
     // NB: Each turn drains an autorelease pool of its own, so that an object the presentation code
     //     no longer holds is gone by the time a test looks for it.
     @MainActor
@@ -83,6 +96,15 @@
       return window
     }
 
+    /// Runs `body` from inside the close of `window`, whenever it closes until the test ends.
+    @MainActor
+    func whenClosing(_ window: NSWindow, _ body: @escaping @MainActor () -> Void) {
+      let handler = WindowCloseHandler(window: window, body: body)
+      addTeardownBlock { @MainActor in
+        handler.stop()
+      }
+    }
+
     /// A view controller whose view is a plain view of the given size.
     @MainActor
     func makeViewController(width: CGFloat = 200, height: CGFloat = 120) -> NSViewController {
@@ -129,6 +151,29 @@
     let viewController: NSViewController
 
     var view: NSView { viewController.view }
+  }
+
+  /// Runs a closure as a window is about to close.
+  @MainActor
+  private final class WindowCloseHandler: NSObject {
+    private let body: @MainActor () -> Void
+
+    init(window: NSWindow, body: @escaping @MainActor () -> Void) {
+      self.body = body
+      super.init()
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(windowWillClose(_:)), name: NSWindow.willCloseNotification,
+        object: window
+      )
+    }
+
+    func stop() {
+      NotificationCenter.default.removeObserver(self)
+    }
+
+    @objc private func windowWillClose(_ notification: Notification) {
+      body()
+    }
   }
 
   /// Collects the popovers that are shown while it records.

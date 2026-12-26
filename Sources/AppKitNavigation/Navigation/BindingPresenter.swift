@@ -26,6 +26,15 @@
       didEnd: @escaping @MainActor () -> Void
     )
 
+    /// Shows `content` as ``begin(_:transaction:didEnd:)`` does, and calls `willEnd` as soon as it
+    /// is certain that the content is about to leave the screen, for a style that can tell.
+    func begin(
+      _ content: Content,
+      transaction: UITransaction,
+      willEnd: @escaping @MainActor () -> Void,
+      didEnd: @escaping @MainActor () -> Void
+    )
+
     /// Asks `content` to leave the screen, which leads to the `didEnd` given to
     /// ``begin(_:transaction:didEnd:)``.
     ///
@@ -39,10 +48,20 @@
       body()
       return {}
     }
+
+    func begin(
+      _ content: Content,
+      transaction: UITransaction,
+      willEnd: @escaping @MainActor () -> Void,
+      didEnd: @escaping @MainActor () -> Void
+    ) {
+      begin(content, transaction: transaction, didEnd: didEnd)
+    }
   }
 
   /// Shows content while a binding holds a value: one for every call of `modal`, `sheet`,
-  /// `popover` or `present`, kept alive by the object it was called on.
+  /// `popover`, `present` or `window`, and one for every element that `windows` shows, kept alive
+  /// by the object it was called on.
   ///
   /// - Content is held here while it is on screen, rather than by whoever made it.
   /// - A new item, told apart by its identifier, replaces the content only once the previous
@@ -56,20 +75,30 @@
   ///   content the user ends still writes back and calls `onDismiss`. The owner lets go of the
   ///   presenter once no content is left on screen, so that binding again and again, as a view
   ///   that is configured over and over does, keeps nothing that a cancelled binding held.
+  /// - Given an `onRunningEmpty` closure, the presenter leaves its owner as well, and calls the
+  ///   closure, once the binding holds no value and no content is left on screen. That suits a
+  ///   binding made for one value only, such as an element of a collection.
   @MainActor
   final class BindingPresenter<Style: PresentationStyle>: NSObject {
     private let style: Style
     private let onDismiss: (() -> Void)?
+    private let onRunningEmpty: (() -> Void)?
     private weak var owner: NSObject?
     private var source: Source?
     private var phase = Phase.idle
     private var waitCount = 0
     private var observation: ObserveToken?
 
-    init(style: Style, owner: NSObject, onDismiss: (() -> Void)?) {
+    init(
+      style: Style,
+      owner: NSObject,
+      onDismiss: (() -> Void)?,
+      onRunningEmpty: (() -> Void)?
+    ) {
       self.style = style
       self.owner = owner
       self.onDismiss = onDismiss
+      self.onRunningEmpty = onRunningEmpty
       super.init()
     }
 
@@ -112,6 +141,10 @@
         }
       }
       self.observation = observation
+      if case .idle = phase, source?.currentItem() == nil {
+        // NB: The value was gone again before there was an observation to cancel.
+        leaveOwnerIfNothingIsLeftToShow()
+      }
       return observation
     }
 
@@ -132,9 +165,16 @@
 
     /// Lets the owner go of this presenter, which nothing else keeps alive.
     private func leaveOwner() {
-      guard let owner else { return }
+      owner?.removeAppKitNavigationPresenter(self)
+    }
+
+    /// Stops for good, when this presenter was made for a value that is now gone.
+    private func leaveOwnerIfNothingIsLeftToShow() {
+      guard let onRunningEmpty, let observation else { return }
       withExtendedLifetime(self) {
-        owner.appKitNavigationPresenters.removeAll { $0 === self }
+        // NB: Cancelling the observation is what leaves the owner.
+        observation.cancel()
+        onRunningEmpty()
       }
     }
 
@@ -145,12 +185,15 @@
       case .idle:
         if currentItem != nil {
           waitUntilReady(transaction: transaction)
+        } else {
+          leaveOwnerIfNothingIsLeftToShow()
         }
 
       case let .waiting(cancelWait):
         if currentItem == nil {
           cancelWait()
           phase = .idle
+          leaveOwnerIfNothingIsLeftToShow()
         }
 
       case let .presented(presentation):
@@ -200,6 +243,8 @@
       #endif
       let onDismiss = onDismiss
       style.begin(presentation.content, transaction: transaction) { [weak self] in
+        self?.willEnd(presentation)
+      } didEnd: { [weak self] in
         guard !presentation.hasEnded else { return }
         presentation.hasEnded = true
         if let self {
@@ -235,6 +280,14 @@
     private func end(_ presentation: Presentation, transaction: UITransaction) {
       phase = .ending(presentation)
       style.end(presentation.content, transaction: transaction)
+    }
+
+    /// Clears the binding ahead of ``didEnd(_:)`` when the content is ending on its own. An app that
+    /// quits once its last window has closed looks at the state before the content is gone.
+    private func willEnd(_ presentation: Presentation) {
+      guard case let .presented(current) = phase, current === presentation else { return }
+      phase = .ending(presentation)
+      presentation.clearItem()
     }
 
     private func didEnd(_ presentation: Presentation) {
@@ -307,22 +360,42 @@
   extension NSObject {
     /// Shows content in the given style while `item` holds a value, for as long as this object
     /// lives or until the returned token is cancelled.
+    ///
+    /// Given `onRunningEmpty`, following ends as well once `item` holds no value and no content is
+    /// left on screen, which calls the closure.
     @MainActor
     func bindPresentation<Style: PresentationStyle, Item>(
       _ style: Style,
       item: UIBinding<Item?>,
       id: @escaping (Item) -> AnyHashable?,
       onDismiss: (() -> Void)?,
+      onRunningEmpty: (() -> Void)? = nil,
       content: @escaping (UIBinding<Item>) -> Style.Content
     ) -> ObserveToken {
-      let presenter = BindingPresenter(style: style, owner: self, onDismiss: onDismiss)
-      appKitNavigationPresenters.append(presenter)
+      let presenter = BindingPresenter(
+        style: style, owner: self, onDismiss: onDismiss, onRunningEmpty: onRunningEmpty
+      )
+      addAppKitNavigationPresenter(presenter)
       return presenter.observe(item: item, id: id, content: content)
+    }
+
+    /// Keeps `presenter` alive for as long as this object lives, or until it is removed.
+    @MainActor
+    func addAppKitNavigationPresenter(_ presenter: NSObject) {
+      appKitNavigationPresenters.append(presenter)
+    }
+
+    /// Lets go of `presenter`, once the caller is done with it.
+    @MainActor
+    func removeAppKitNavigationPresenter(_ presenter: NSObject) {
+      withExtendedLifetime(presenter) {
+        appKitNavigationPresenters.removeAll { $0 === presenter }
+      }
     }
 
     /// The presenters this object keeps alive.
     @MainActor
-    fileprivate var appKitNavigationPresenters: [NSObject] {
+    private var appKitNavigationPresenters: [NSObject] {
       get {
         objc_getAssociatedObject(self, presentersKey) as? [NSObject] ?? []
       }

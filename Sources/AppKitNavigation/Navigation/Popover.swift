@@ -451,16 +451,52 @@
   private final class PopoverContent {
     let popover = NSPopover()
     var closeObserver: NotificationObserver?
+    private var stopObservingWindow: (@MainActor () -> Void)?
+    private var sheetObserver: NotificationObserver?
     var didEnd: (@MainActor () -> Void)?
 
     init(viewController: NSViewController) {
       popover.contentViewController = viewController
     }
 
+    /// Closes the popover along with the window it belongs to. A window that closes, or a sheet
+    /// that ends, takes its popover off screen without closing it.
+    func closeAlongWithWindow() {
+      guard let window = popover.contentViewController?.viewIfLoaded?.window?.parent else { return }
+      let closePopover: @MainActor () -> Void = { [weak self] in
+        guard let self else { return }
+        guard popover.isShown else {
+          // NB: On its way out already, which posts no notification any more.
+          finish()
+          return
+        }
+        popover.animates = false
+        popover.close()
+      }
+      stopObservingWindow = WindowCloseObserver.observe(
+        window, willClose: closePopover, didClose: {}
+      )
+      if let parentWindow = window.sheetParent {
+        sheetObserver = NotificationObserver(
+          name: NSWindow.didEndSheetNotification, object: parentWindow
+        ) { [weak window] _ in
+          // NB: Posted for every sheet of the parent window, once it is off screen. It has its
+          //     sheet parent until later.
+          if window?.isVisible != true {
+            closePopover()
+          }
+        }
+      }
+    }
+
     /// Reports that the popover has closed, once.
     func finish() {
       closeObserver?.invalidate()
       closeObserver = nil
+      stopObservingWindow?()
+      stopObservingWindow = nil
+      sheetObserver?.invalidate()
+      sheetObserver = nil
       let didEnd = didEnd
       self.didEnd = nil
       didEnd?()
@@ -501,6 +537,7 @@
         content?.finish()
       }
       anchor.show(popover)
+      content.closeAlongWithWindow()
     }
 
     func end(_ content: PopoverContent, transaction: UITransaction) {

@@ -1,7 +1,8 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   import AppKit
 
-  /// Runs a closure for each notification of a name that an object posts, until invalidated.
+  /// Runs a closure for each notification of a name that an object posts, or that any object
+  /// posts when none is given, until invalidated.
   ///
   /// Observes through a selector rather than a block: a block observer's closure has to be
   /// sendable, and bindings hand it closures that are not, such as an app's lookup of a row's
@@ -12,7 +13,7 @@
 
     init(
       name: Notification.Name,
-      object: AnyObject,
+      object: AnyObject?,
       handler: @escaping (Notification) -> Void
     ) {
       self.handler = handler

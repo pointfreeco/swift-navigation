@@ -180,7 +180,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 由状态打开和关闭独立窗口</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-26</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>原文</dt><dd><code>draft-appkit-standalone-windows.md</code></dd></div>
@@ -209,7 +209,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="summary">
   <h2>摘要</h2>
-  <p>给 AppKitNavigation 补上独立窗口：一个状态对应一个窗口，数组里每一项各开一个窗口，窗口是不是在最前也能绑定。模型里有值窗口就开着，值没了窗口就关，用户关窗时值自动清掉。App 可以删掉自己存窗口控制器、监听关闭通知、按标识查字典的代码。顺带修一个 bug：用 <code>modal</code>、<code>modalSession</code> 弹出普通窗口，用户关窗后 App 会崩溃。都是新增，现有调用不用改。</p>
+  <p>给 AppKitNavigation 补上独立窗口：一个状态对应一个窗口，数组里每一项各开一个窗口，窗口是不是在最前也能绑定。模型里有值窗口就开着，值没了窗口就关，用户关窗时值自动清掉。App 可以删掉自己存窗口控制器、监听关闭通知、按标识查字典的代码。顺带修两个 bug：用 <code>modal</code>、<code>modalSession</code> 弹出普通窗口，用户关窗后 App 会崩溃；窗口关了或 sheet 收了，里面 popover 的状态还说开着。都是新增，现有调用不用改。</p>
 </section>
 
 <section id="motivation">
@@ -250,7 +250,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li>闭包返回 <code>NSWindow</code> 或 <code>NSWindowController</code>，都由库持有到窗口关闭。用控制器时返回控制器本身，不要返回它的 <code>window</code>。</li>
     <li>闭包每次打开都会调用。想保留上次的内容和滚动位置，就每次返回同一个对象。</li>
     <li>由状态关窗时不问 <code>windowShouldClose(_:)</code>；用户点关闭按钮时照常问，窗口不肯关，状态就不变。</li>
-    <li>关窗之前先结束挂在它上面的 sheet，让 sheet 自己的状态也跟着清掉。</li>
+    <li>窗口关闭时，挂在它上面的 sheet、popover 和内容视图控制器弹出的东西一起结束，它们各自的状态也跟着清掉；sheet 上再挂的 sheet 也算。</li>
   </ul>
   <h3>一项一个窗口</h3>
   <p><code>windows(items:)</code> 绑定一个数组，数组里每一项各有一个窗口：</p>
@@ -265,15 +265,19 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <ul>
     <li>窗口成为接收键盘输入的窗口时，写入对应的值；不再是时，写回 <code>nil</code>。挂在它上面的 sheet 接收输入时也算它有焦点。</li>
     <li>状态变成对应的值时，把窗口提到最前，最小化的会还原。这就是「再次打开就提到最前」：模型里把那一项加进数组（已经在就不加），再把焦点设成它。</li>
-    <li>切到别的 App 时写回 <code>nil</code>，切回来再写入。所以从菜单栏图标里再次打开时，值一定有变化，窗口一定会被提到最前。</li>
+    <li>切到别的 App 时写回 <code>nil</code>，切回来再写入。所以从菜单栏图标里再次打开、随后激活 App 时，值一定有变化，窗口会被提到最前。</li>
     <li>状态已经是对应的值、窗口还没显示的，等它显示时再给它焦点；焦点绑定本身不会打开窗口。</li>
+    <li>绑定时窗口已经有焦点，而状态是 <code>nil</code>，就写入对应的值；状态指着别的窗口时不动它。</li>
+    <li>App 被隐藏时，开着的窗口仍算开着：把状态设成它，App 会重新显示，回到前台后它有焦点。</li>
     <li>App 不在前台时，窗口先排到前面，等 App 回到前台才真正得到焦点；如果那时用户点的是别的窗口，就写回 <code>nil</code>。</li>
     <li>把状态设成 <code>nil</code> 不会移动任何窗口。</li>
+    <li>模型在同一处改动里既打开窗口、又点名谁有焦点时，以点名的为准，不论先后，也不论窗口是一项一个还是各有各的绑定。没有点名时，最后打开的有焦点。点名一个本来就有焦点的窗口，状态没有变，等于没有点名。</li>
   </ul>
   <h3>退出时不清状态</h3>
-  <p>App 退出时系统会逐个关闭窗口。这不是用户在关窗，所以不写回状态，也不调用 <code>onDismiss</code>。模型把「哪些窗口开着」存下来的 App，下次启动时状态有值，窗口自然重新打开；库不另做窗口恢复。</p>
-  <h3>修 <code>modal</code> 与 <code>modalSession</code></h3>
-  <p>显示普通窗口之前，把 <code>isReleasedWhenClosed</code> 设成 <code>false</code>：窗口由库持有，AppKit 不该再释放一次。独立窗口同样处理。退出时不写回这一条，<code>modalSession</code> 也一起改。</p>
+  <p>App 退出时系统会逐个关闭窗口。这不是用户在关窗，所以不写回状态，也不调用 <code>onDismiss</code>。用户关掉最后一个窗口、App 因此退出的，状态照常清掉，而且在 App 收到「将要退出」之前就清好。窗口正在换内容时退出，状态保持新的那一项。模型把「哪些窗口开着」存下来的 App，下次启动时状态有值，窗口自然重新打开；库不另做窗口恢复。</p>
+  <h3>顺带修的两个旧 bug</h3>
+  <p>显示普通窗口之前，把 <code>isReleasedWhenClosed</code> 设成 <code>false</code>：窗口由库持有，AppKit 不该再释放一次。独立窗口同样处理。以窗口为内容的 <code>sheet</code> 没有这个问题（测试确认过），不改。</p>
+  <p>带 popover 的窗口关闭、或带 popover 的 sheet 收起后，popover 跟着消失，它的状态却一直说还开着。改成随窗口关掉 popover。</p>
   <h3>非目标</h3>
   <ul>
     <li><strong>激活 App</strong>：菜单栏类 App 要先切换激活策略再激活，做法各不相同，由 App 自己在打开窗口时调用 <code>NSApp.activate()</code>。</li>
@@ -299,15 +303,16 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <rect class="box-added" x="340" y="44" width="295" height="60" rx="6"/><text x="350" y="62">StandaloneWindowContent</text><text class="caption" x="350" y="79">public marker: NSWindow, NSWindowController</text>
     <rect class="box-added" x="25" y="140" width="295" height="48" rx="6"/><text x="35" y="160">WindowCollectionPresenter</text><text class="caption" x="35" y="177">one BindingPresenter per identifier</text>
     <rect class="box-added" x="340" y="140" width="295" height="48" rx="6"/><text x="350" y="160">StandaloneWindowStyle</text><text class="caption" x="350" y="177">how to show a window and close it</text>
-    <rect class="box-changed" x="25" y="226" width="295" height="48" rx="6"/><text x="35" y="246">BindingPresenter&lt;Style&gt;</text><text class="caption" x="35" y="263">can leave its owner once its item is gone</text>
-    <rect class="box-changed" x="340" y="226" width="295" height="48" rx="6"/><text x="350" y="246">ModalSessionStyle</text><text class="caption" x="350" y="263">ignores closes caused by quitting</text>
+    <rect class="box-changed" x="25" y="226" width="295" height="48" rx="6"/><text x="35" y="246">BindingPresenter&lt;Style&gt;</text><text class="caption" x="35" y="263">leaves its owner, tells early of an end</text>
+    <rect class="box-changed" x="340" y="226" width="295" height="48" rx="6"/><text x="350" y="246">ModalSessionStyle</text><text class="caption" x="350" y="263">shares WindowCloseObserver</text>
     <rect class="box-changed" x="25" y="312" width="295" height="48" rx="6"/><text x="35" y="332">NSWindowController</text><text class="caption" x="35" y="349">conforms to DismissActionHost</text>
-    <rect class="box-changed" x="340" y="312" width="295" height="48" rx="6"/><text x="350" y="332">ModalLoopStyle</text><text class="caption" x="350" y="349">window no longer released by AppKit</text>
+    <rect class="box-changed" x="340" y="312" width="295" height="48" rx="6"/><text x="350" y="332">NSWindow</text><text class="caption" x="350" y="349">no longer released by AppKit when closed</text>
+    <rect class="box-changed" x="25" y="376" width="295" height="42" rx="6"/><text x="35" y="394">PopoverStyle</text><text class="caption" x="35" y="410">closes the popover along with its window</text>
     <rect class="box-removed" x="340" y="376" width="295" height="36" rx="6"/><text class="strike" x="350" y="399">OneTimeObserver</text>
     <rect class="group" x="690" y="10" width="300" height="180" rx="10"/>
     <text class="group-label" x="702" y="30">Bindings/</text>
     <rect class="box-added" x="705" y="44" width="270" height="60" rx="6"/><text x="715" y="62">NSWindow.swift</text><text class="caption" x="715" y="79">bind(focus:equals:) / bind(focus:)</text><text class="caption" x="715" y="95">unbindFocus()</text>
-    <rect class="box-added" x="705" y="126" width="270" height="48" rx="6"/><text x="715" y="146">WindowFocusObserver</text><text class="caption" x="715" y="163">key window changes, sheets included</text>
+    <rect class="box-added" x="705" y="126" width="270" height="48" rx="6"/><text x="715" y="146">WindowFocusObserver</text><text class="caption" x="715" y="163">scheduled through WindowFocusUpdate</text>
     <rect class="group" x="690" y="210" width="300" height="100" rx="10"/>
     <text class="group-label" x="702" y="230">Internal/</text>
     <rect class="box-added" x="705" y="244" width="270" height="48" rx="6"/><text x="715" y="264">WindowCloseObserver</text><text class="caption" x="715" y="281">once closed and off screen; not on quit</text>
@@ -331,8 +336,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <path class="arrow" d="M 220 60 L 260 60"/><path class="arrow" d="M 480 60 L 520 60"/><path class="arrow" d="M 730 60 L 770 60"/>
     <text class="group-label" x="12" y="134">The user closes the window</text>
     <rect class="box-kept" x="10" y="146" width="210" height="48" rx="6"/><text x="20" y="166">NSWindow</text><text class="caption" x="20" y="183">willClose</text>
-    <rect class="box-added" x="260" y="146" width="220" height="48" rx="6"/><text x="270" y="166">WindowCloseObserver</text><text class="caption" x="270" y="183">waits until it is off screen</text>
-    <rect class="box-changed" x="520" y="146" width="210" height="48" rx="6"/><text x="530" y="166">BindingPresenter</text><text class="caption" x="530" y="183">clears it, onDismiss(id)</text>
+    <rect class="box-added" x="260" y="146" width="220" height="48" rx="6"/><text x="270" y="166">WindowCloseObserver</text><text class="caption" x="270" y="183">clears $openLogs[id] at once</text>
+    <rect class="box-changed" x="520" y="146" width="210" height="48" rx="6"/><text x="530" y="166">BindingPresenter</text><text class="caption" x="530" y="183">onDismiss(id) once off screen</text>
     <rect class="box-kept" x="770" y="146" width="220" height="48" rx="6"/><text x="780" y="166">model</text><text class="caption" x="780" y="183">the element leaves openLogs</text>
     <path class="arrow" d="M 220 170 L 260 170"/><path class="arrow" d="M 480 170 L 520 170"/><path class="arrow" d="M 730 170 L 770 170"/>
     <text class="group-label" x="12" y="236">The app quits</text>
@@ -344,14 +349,14 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="figure-caption">一项一个窗口：打开、用户关窗、App 退出。</p>
 
   <div class="figure figure-narrow">
-  <svg viewBox="0 0 760 170" role="img" aria-label="Window focus">
+  <svg viewBox="0 0 760 190" role="img" aria-label="Window focus">
     <rect class="box-kept" x="10" y="20" width="200" height="48" rx="6"/><text x="20" y="40">model</text><text class="caption" x="20" y="57">focusedLog</text>
-    <rect class="box-added" x="280" y="20" width="200" height="48" rx="6"/><text x="290" y="40">NSWindow.bind(focus:)</text><text class="caption" x="290" y="57">id: bring to front</text>
-    <rect class="box-kept" x="550" y="20" width="200" height="48" rx="6"/><text x="560" y="40">NSWindow</text><text class="caption" x="560" y="57">makeKeyAndOrderFront</text>
-    <rect class="box-added" x="280" y="106" width="200" height="48" rx="6"/><text x="290" y="126">WindowFocusObserver</text><text class="caption" x="290" y="143">key, or its sheet is</text>
-    <path class="arrow" d="M 210 44 L 280 44"/><path class="arrow" d="M 480 44 L 550 44"/>
-    <path class="arrow" d="M 650 68 L 650 130 L 480 130"/><path class="arrow" d="M 280 130 L 110 130 L 110 68"/>
-    <text class="caption" x="490" y="150">didBecomeKey / didResignKey</text><text class="caption" x="130" y="122">writes id or nil</text>
+    <rect class="box-added" x="280" y="60" width="220" height="80" rx="6"/><text x="290" y="82">WindowFocusUpdate</text><text class="caption" x="290" y="100">1. bring it to the front</text><text class="caption" x="290" y="116">2. write who has focus</text><text class="caption" x="290" y="132">behind the re-runs of observe</text>
+    <rect class="box-kept" x="560" y="20" width="190" height="48" rx="6"/><text x="570" y="40">NSWindow</text><text class="caption" x="570" y="57">makeKeyAndOrderFront</text>
+    <path class="arrow" d="M 210 44 L 390 44 L 390 60"/><text class="caption" x="222" y="36">asks for a window</text>
+    <path class="arrow" d="M 500 76 L 600 76 L 600 68"/>
+    <path class="arrow" d="M 680 68 L 680 120 L 500 120"/><text class="caption" x="510" y="138">didBecomeKey / didResignKey</text>
+    <path class="arrow" d="M 280 120 L 110 120 L 110 68"/><text class="caption" x="122" y="138">writes id or nil</text>
   </svg>
   </div>
   <p class="figure-caption">窗口的焦点，两个方向。</p>
@@ -378,7 +383,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <rect class="box-added" x="25" y="288" width="610" height="42" rx="6"/><text x="37" y="314">Front window</text><text class="caption" x="430" y="314">frontWindowLabel : NSTextField</text>
     <rect class="group" x="690" y="60" width="300" height="180" rx="10"/>
     <text class="group-label" x="702" y="80">FruitWindowController</text>
-    <rect class="box-added" x="705" y="94" width="270" height="60" rx="6"/><text x="715" y="114">messageLabel</text><text class="caption" x="715" y="131">NSTextField</text>
+    <rect class="box-added" x="705" y="94" width="270" height="60" rx="6"/><text x="715" y="114">message</text><text class="caption" x="715" y="131">NSTextField from makeMessageView</text>
     <rect class="box-added" x="705" y="170" width="160" height="30" rx="5"/><text x="715" y="190">Open the next fruit</text>
     <rect class="box-added" x="880" y="170" width="95" height="30" rx="5"/><text x="895" y="190">Close all</text>
   </svg>
@@ -418,7 +423,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     </li>
     <li><span class="node node-added">FruitWindowController <span class="type">: NSWindowController</span></span>
       <ul>
-        <li><span class="node node-added">messageLabel <span class="type">: NSTextField</span></span></li>
+        <li><span class="node node-added">NSTextField "message"</span><span class="note">from makeMessageView</span></li>
         <li><span class="node node-added">NSButton "Open the next fruit"</span><span class="note">action: model.open(fruit.next)</span></li>
         <li><span class="node node-added">NSButton "Close all"</span><span class="note">empties model.openFruits</span></li>
       </ul>
@@ -433,16 +438,24 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <table>
     <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
     <tbody>
-      <tr><td><code>Internal/WindowCloseObserver.swift</code> · <code>WindowCloseObserver</code></td><td><span class="tag tag-added">新增</span></td><td>窗口关闭并下屏后调用一次闭包；App 退出时不调用；显示前关掉 <code>isReleasedWhenClosed</code></td><td><code>modalSession</code> 与独立窗口共用</td><td class="numeric">1</td></tr>
-      <tr><td><code>Navigation/Modal.swift</code> · <code>ModalLoopStyle</code>、<code>ModalSessionStyle</code></td><td><span class="tag tag-changed">修改</span></td><td>显示前关掉 <code>isReleasedWhenClosed</code>；会话改用 <code>WindowCloseObserver</code>，删掉 <code>OneTimeObserver</code></td><td>修崩溃；退出时不写回</td><td class="numeric">1</td></tr>
+      <tr><td><code>Internal/WindowCloseObserver.swift</code> · <code>WindowCloseObserver</code></td><td><span class="tag tag-added">新增</span></td><td>窗口关闭并下屏后调用一次闭包；App 退出时不调用</td><td><code>modalSession</code>、独立窗口与 popover 共用</td><td class="numeric">1</td></tr>
+      <tr><td><code>Navigation/WindowBackedContent.swift</code> · <code>NSWindow</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>appKitNavigationKeepWhenClosed()</code>，以普通窗口跑 <code>modal</code> 之前调用</td><td>修崩溃</td><td class="numeric">1</td></tr>
+      <tr><td><code>Navigation/Modal.swift</code> · <code>ModalSessionStyle</code></td><td><span class="tag tag-changed">修改</span></td><td>显示前同样调用；改用 <code>WindowCloseObserver</code>，删掉 <code>OneTimeObserver</code></td><td>修崩溃；共用关窗观察</td><td class="numeric">1</td></tr>
       <tr><td><code>Navigation/StandaloneWindowContent.swift</code> · <code>StandaloneWindowContent</code></td><td><span class="tag tag-added">新增</span></td><td>公开的标记协议，<code>NSWindow</code>、<code>NSWindowController</code> 遵循；internal 的 <code>PresentableStandaloneWindowContent</code> 写怎么显示、怎么关</td><td>一个泛型参数接受两种内容，又不接受 <code>NSAlert</code></td><td class="numeric">2</td></tr>
       <tr><td><code>Navigation/Window.swift</code> · <code>NSObject</code></td><td><span class="tag tag-added">新增</span></td><td><code>window(…)</code> 五个重载，<code>windows(items:…)</code> 四个重载</td><td>主功能</td><td class="numeric">2、3</td></tr>
-      <tr><td>同上 · <code>StandaloneWindowStyle</code></td><td><span class="tag tag-added">新增</span></td><td>私有，实现 <code>PresentationStyle</code></td><td>复用现有的生命周期</td><td class="numeric">2</td></tr>
+      <tr><td>同上 · <code>StandaloneWindowStyle</code></td><td><span class="tag tag-added">新增</span></td><td>实现 <code>PresentationStyle</code></td><td>复用现有的生命周期</td><td class="numeric">2</td></tr>
       <tr><td><code>Navigation/Dismiss.swift</code> · <code>NSWindowController</code></td><td><span class="tag tag-changed">修改</span></td><td>遵循 <code>DismissActionHost</code></td><td>控制器里的内容也能调 <code>traitCollection.dismiss()</code></td><td class="numeric">2</td></tr>
       <tr><td><code>Navigation/WindowCollectionPresenter.swift</code> · <code>WindowCollectionPresenter</code></td><td><span class="tag tag-added">新增</span></td><td>跟随集合，每个标识各建一个 <code>BindingPresenter</code></td><td>一项一个窗口</td><td class="numeric">3</td></tr>
-      <tr><td><code>Navigation/BindingPresenter.swift</code> · <code>BindingPresenter</code></td><td><span class="tag tag-changed">修改</span></td><td>可选：绑定为空且内容已下屏时离开宿主，并告诉创建者；宿主的弹出者列表改成 internal</td><td>关掉的项不能一直挂在宿主上</td><td class="numeric">3</td></tr>
+      <tr><td><code>Navigation/BindingPresenter.swift</code> · <code>BindingPresenter</code></td><td><span class="tag tag-changed">修改</span></td><td>可选的 <code>onRunningEmpty</code>：绑定为空且内容已下屏时离开宿主，并告诉创建者；往宿主上加、减弹出者改成 internal 方法</td><td>关掉的项不能一直挂在宿主上</td><td class="numeric">3</td></tr>
+      <tr><td>同上 · <code>PresentationStyle</code></td><td><span class="tag tag-changed">修改</span></td><td>可选的 <code>begin(_:transaction:willEnd:didEnd:)</code>：内容一定会结束时先告诉弹出者，提前清状态</td><td>关掉最后一个窗口会让 App 退出，等下屏再清就晚了</td><td class="numeric">2</td></tr>
       <tr><td><code>Bindings/NSWindow.swift</code> · <code>NSWindow</code></td><td><span class="tag tag-added">新增</span></td><td><code>bind(focus:equals:)</code>、<code>bind(focus:)</code>、<code>unbindFocus()</code>，私有的 <code>WindowFocusObserver</code></td><td>焦点与提到最前</td><td class="numeric">4</td></tr>
-      <tr><td><code>ModalPresentationTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>两条回归测试：普通窗口关掉后不被多释放；退出时不写回</td><td>覆盖步骤 1</td><td class="numeric">1</td></tr>
+      <tr><td>同上 · <code>WindowFocusUpdate</code></td><td><span class="tag tag-added">新增</span></td><td>私有，等同一处改动到达所有窗口之后，再统一看谁被点名、谁有焦点</td><td>状态指定的窗口不被后开的盖过</td><td class="numeric">4</td></tr>
+      <tr><td><code>Internal/NotificationObserver.swift</code> · <code>NotificationObserver</code></td><td><span class="tag tag-changed">修改</span></td><td>可以不限定发送者</td><td>要听任何窗口的焦点变化</td><td class="numeric">4</td></tr>
+      <tr><td><code>Navigation/Popover.swift</code> · <code>PopoverStyle</code>、<code>PopoverContent</code></td><td><span class="tag tag-changed">修改</span></td><td>看着 popover 所在的窗口，窗口关闭、或它作为 sheet 收起时关掉 popover</td><td>否则 popover 的状态一直是开着</td><td class="numeric">2</td></tr>
+      <tr><td><code>PopoverPresentationTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>所在窗口关闭、所在 sheet 收起的测试</td><td><code>main</code> 上也有的 bug</td><td class="numeric">2</td></tr>
+      <tr><td><code>PresentationTestSupport.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>whenClosing(_:_:)</code>、<code>settle()</code></td><td>几个新测试共用</td><td class="numeric">2、3、4</td></tr>
+      <tr><td><code>ClosedWindowLifetimeTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>默认设置的窗口关掉后，还持有它的人手里的窗口仍在</td><td>覆盖步骤 1、2</td><td class="numeric">1、2</td></tr>
+      <tr><td><code>QuittingTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>在子进程里带着打开的、最小化的窗口退出；关掉最后一个窗口让 App 退出</td><td>退出只能在单独的进程里测</td><td class="numeric">2</td></tr>
       <tr><td><code>StandaloneWindowTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>单个窗口的测试</td><td>覆盖步骤 2</td><td class="numeric">2</td></tr>
       <tr><td><code>WindowCollectionTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>一项一个窗口的测试</td><td>覆盖步骤 3</td><td class="numeric">3</td></tr>
       <tr><td><code>WindowFocusTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>焦点绑定的测试</td><td>覆盖步骤 4</td><td class="numeric">4</td></tr>
@@ -553,8 +566,15 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
     <div class="details-body">
       <p><code>WindowCloseObserver</code> 同时听两个通知：</p>
       <ul>
-        <li><code>NSWindow.willCloseNotification</code>（只听这个窗口）：停止观察，用 <code>RunLoopWait.until</code> 等窗口下屏，再调用闭包。最小化的窗口本来就不在屏上，会立刻调用。</li>
-        <li><code>NSApplication.willTerminateNotification</code>：停止观察，不调用闭包。它先于各窗口的关闭通知到达。<code>applicationShouldTerminate(_:)</code> 拒绝退出时，它不会发出，窗口照常跟随状态。</li>
+        <li><code>NSWindow.willCloseNotification</code>（只听这个窗口）：先调用 <code>willClose</code>，再用 <code>RunLoopWait.until</code> 等窗口下屏，然后调用 <code>didClose</code>。最小化的窗口本来就不在屏上，也要等 <code>close()</code> 返回之后：在通知里就换内容，同一个窗口刚显示又会被 AppKit 收走。</li>
+        <li><code>NSApplication.willTerminateNotification</code>：窗口还没开始关的，停止观察，什么都不调用，它先于各窗口的关闭通知到达；窗口已经被用户关掉、还在等下屏的，立刻调用 <code>didClose</code>。<code>applicationShouldTerminate(_:)</code> 拒绝退出时，它不会发出，窗口照常跟随状态。</li>
+      </ul>
+      <p>用户关窗时，状态在 <code>willClose</code> 里就清掉，<code>onDismiss</code> 等到 <code>didClose</code>。App 设成「关掉最后一个窗口就退出」时，退出可能赶在下一次等待之前，而 App 多半在 <code>applicationWillTerminate(_:)</code> 里保存模型，那时状态必须已经是对的。</p>
+      <p>窗口关闭时一起结束的东西：</p>
+      <ul>
+        <li>它的 sheet，连同 sheet 上的 sheet。由视图控制器弹出的 sheet 要让弹出者 <code>dismiss</code>，直接 <code>endSheet</code> 会让视图控制器一直算作已弹出。</li>
+        <li>窗口里各个视图控制器弹出的 popover 等。从视图树上找视图控制器（视图的 <code>nextResponder</code>），窗口没有设 <code>contentViewController</code> 也找得到。用自定义动画就地显示在 sheet 里的也算。</li>
+        <li>用 <code>popover(isPresented:)</code> 弹出的 popover 自己看着所在的窗口，不靠窗口来关。</li>
       </ul>
     </div>
   </details>
@@ -580,10 +600,17 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
     <div class="details-body">
       <ul>
         <li>判定：<code>isKeyWindow</code>，或者 <code>sheets</code> 里有一个有焦点。popover 出现时窗口仍是 key，不用另外处理。</li>
-        <li>任何窗口发出 <code>didBecomeKey</code>、<code>didResignKey</code> 时重新判定，变了才写。<code>didResignKey</code> 先到，写回 <code>nil</code> 时只在状态仍是自己的值才写，所以从一个绑定的窗口切到另一个，最后留下的是新窗口的值。</li>
-        <li>状态变成自己的值时：窗口在屏上或已最小化，立刻 <code>makeKeyAndOrderFront(nil)</code>；否则用 <code>RunLoopWait.until</code> 等它显示，状态变走就取消。</li>
+        <li><strong>不当场写，统一看一次</strong>：任何窗口发出 <code>didBecomeKey</code>、<code>didResignKey</code>，或者状态点了某个窗口的名，都只登记。<code>WindowFocusUpdate</code> 在主队列上排一次，排在已经入队的 <code>observe</code> 重跑后面，然后先把被点名、已经打开的窗口提到最前，再逐个判定谁有焦点，变了才写。这样：
+          <ul>
+            <li>每个窗口一打开就成为 key，但一处改动里开的几个窗口，最后只看结果，点名的不会被后开的盖过；</li>
+            <li>sheet 出现和收起的一瞬间，父窗口短暂失去焦点又拿回来，状态不会闪一下 <code>nil</code>；</li>
+            <li>窗口得到焦点之后、写回之前，模型又点名了别的窗口，以模型的为准，这一次先不写。</li>
+          </ul>
+        </li>
+        <li>绑定自己写进状态的值也会让 <code>observe</code> 重跑。看上次报告的结果来分辨：已经报告过有焦点的，不当成点名，否则用户刚切到别的窗口又会被拉回来。</li>
+        <li>被点名的窗口在屏上、已最小化，或者 App 隐藏前是开着的，才提到最前；否则用 <code>RunLoopWait.until</code> 等它显示，状态变走就取消。</li>
         <li>App 不在前台时提到最前，不会成为 key。记下「在等 App 回到前台」；之后如果是别的窗口成为 key，把状态写回 <code>nil</code>。</li>
-        <li>窗口关闭时如果还在等，也写回 <code>nil</code>。App 退出时停止观察，不写回。</li>
+        <li>窗口关闭时当场写回 <code>nil</code>，因为等到统一看的时候窗口可能已经释放。App 退出时停止观察，不写回。</li>
       </ul>
     </div>
   </details>
@@ -592,16 +619,17 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
 <section id="research">
   <h2>前期调研</h2>
   <h3>小实验</h3>
-  <p><code>/tmp/spikes/StandaloneWindow</code>，一次性程序，macOS 26.6.2 虚拟机；macOS 27 上还没跑出结果，下面的结论在 27 上先当推测，动手前补上。</p>
+  <p><code>/tmp/spikes/StandaloneWindow</code>，一次性程序；macOS 26.6.2 虚拟机与 macOS 27.2.1 上结论相同，只在一处跑过的另外注明。</p>
   <div class="table-wrap">
   <table>
     <thead><tr><th>问题</th><th>结论</th><th>证据</th></tr></thead>
     <tbody>
-      <tr><td>窗口保留默认的 <code>isReleasedWhenClosed</code>，关掉会怎样</td><td>崩溃；窗口交给 <code>NSWindowController</code> 管时不会</td><td><code>WindowProbe release</code> 退出码 139；<code>releaseController</code> 关了再开再关，退出码 0</td></tr>
+      <tr><td>窗口保留默认的 <code>isReleasedWhenClosed</code>，关掉会怎样</td><td>窗口被多释放一次，App 迟早崩溃；窗口交给 <code>NSWindowController</code> 管时不会</td><td><code>WindowProbe release</code> 退出码 139；<code>releaseController</code> 关了再开再关，退出码 0</td></tr>
       <tr><td>App 退出时窗口发不发关闭通知</td><td>先发 <code>willTerminate</code>，再给每个窗口各发一次 <code>willClose</code>。不区分的话，退出时会把「哪些窗口开着」清空，App 就没法靠模型在下次启动时恢复</td><td><code>WindowProbe terminate</code>、<code>more</code> 的通知顺序</td></tr>
       <tr><td>窗口的焦点变化能不能得知</td><td>前台时每次变化都有 <code>didResignKey</code> 与 <code>didBecomeKey</code>，前一个窗口先收到；切到后台时也发 <code>didResignKey</code>。挂上 sheet 后父窗口不再是 key，弹 popover 时仍是。对带 sheet 的窗口调用 <code>makeKeyAndOrderFront</code>，键盘交给它的 sheet；对最小化的窗口调用，会把它还原</td><td><code>WindowProbe key</code></td></tr>
       <tr><td>App 不在前台时把窗口提到最前</td><td>窗口排到前面，但没有任何通知，<code>isKeyWindow</code> 仍是 <code>false</code>；等 App 回到前台，它才成为 key 并发通知</td><td><code>WindowProbe key</code></td></tr>
       <tr><td>窗口挂着 sheet 时关掉它</td><td>直接 <code>close()</code>，sheet 跟着消失，但它的结束回调不会来；先 <code>endSheet</code> 再 <code>close()</code>，回调照常来。用户点关闭按钮时，挂着 sheet 的窗口不会关</td><td><code>WindowProbe key</code>、<code>more</code></td></tr>
+      <tr><td>App 被隐藏（⌘H）时窗口是什么状态</td><td>每个窗口的 <code>isVisible</code> 都变成 <code>false</code>，与关掉的窗口分不出来；这时对一个窗口调用 <code>makeKeyAndOrderFront</code>，App 会重新显示但不激活，等 App 回到前台，成为 key 的就是它。不提前调用的话，先成为 key 的是隐藏前的那个窗口</td><td>只在 macOS 26.6.2 上跑过</td></tr>
       <tr><td>方法取名 <code>window</code>，会不会和 <code>NSView.window</code>、<code>NSWindowController.window</code> 冲突</td><td>不冲突，Xcode 27.2 与 26.6 都没有报错和警告</td><td>一批现有代码里常见的写法（<code>let w = window</code>、<code>guard let window</code>、<code>\.window</code>、<code>for w in NSApp.windows</code>），只做类型检查</td></tr>
     </tbody>
   </table>
@@ -630,7 +658,7 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
     <li><strong>源码兼容性</strong>：纯新增，现有调用点不用改。<code>window</code>、<code>windows</code> 与系统的同名属性不冲突（见小实验）。</li>
     <li><strong>本仓库</strong>：<code>AppKitNavigation</code>、它的测试和 macOS 示例。</li>
     <li><strong>下游 App</strong>：自动得到崩溃修复；改用新接口等 fork 发版后逐个项目做。</li>
-    <li><strong>发版说明要写</strong>：新增独立窗口与窗口焦点的绑定；修复 <code>modal</code>、<code>modalSession</code> 里普通窗口关闭后的崩溃。</li>
+    <li><strong>发版说明要写</strong>：新增独立窗口与窗口焦点的绑定；修复 <code>modal</code>、<code>modalSession</code> 里普通窗口关闭后的崩溃；修复窗口关闭或 sheet 收起后，里面 popover 的状态没有清掉。</li>
   </ul>
 </section>
 
@@ -640,18 +668,17 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
   <details>
     <summary>1. 修 <code>modal</code> 与 <code>modalSession</code>，抽出关窗观察</summary>
     <div class="details-body">
-      <p><code>WindowCloseObserver</code>、<code>Modal.swift</code> 与它的测试。</p>
+      <p><code>WindowCloseObserver</code>、<code>WindowBackedContent.swift</code>、<code>Modal.swift</code> 与测试。</p>
       <ul>
         <li>用默认设置新建的窗口，经 <code>modal</code> 或 <code>modalSession</code> 弹出、由用户关掉后，不会被多释放。</li>
-        <li>App 退出引起的关窗，不清 <code>modalSession</code> 的状态，也不调用 <code>onDismiss</code>。</li>
-        <li>现有的 modal 测试照常通过。</li>
+        <li>现有的 modal 与 sheet 测试照常通过。</li>
       </ul>
     </div>
   </details>
   <details>
     <summary>2. 单个窗口</summary>
     <div class="details-body">
-      <p><code>StandaloneWindowContent</code>、<code>window(…)</code> 五个重载、<code>StandaloneWindowStyle</code>、<code>Dismiss.swift</code> 与测试。</p>
+      <p><code>StandaloneWindowContent</code>、<code>window(…)</code> 五个重载、<code>StandaloneWindowStyle</code>、<code>Dismiss.swift</code>、<code>Popover.swift</code> 与测试。</p>
       <ul>
         <li>状态变成 <code>true</code> 时窗口出现，变成 <code>false</code> 时窗口关闭，<code>onDismiss</code> 调用一次。</li>
         <li>用户关窗时状态先清掉，窗口下屏后才调用 <code>onDismiss</code>。</li>
@@ -662,8 +689,12 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
         <li>换标识时先关旧窗口，下屏后才开新窗口。</li>
         <li>宿主释放时窗口关闭。</li>
         <li>取消 token 后窗口留着，用户关闭时仍清状态。</li>
-        <li>挂着 sheet 时由状态关窗，sheet 的状态也清掉。</li>
+        <li>同一个窗口最小化后换标识，会为新的一项重新显示。</li>
+        <li>由状态关窗时，挂着的 sheet、sheet 上的 sheet 和 popover、视图控制器弹出的 sheet，状态都清掉；窗口不认识那个视图控制器也一样。</li>
+        <li>窗口关闭时，里面的 popover 和视图控制器弹出的 popover，状态都清掉，不论谁关的窗口。</li>
         <li>App 退出时不清状态、不调用 <code>onDismiss</code>，最小化的窗口也一样。</li>
+        <li>用户关掉最后一个窗口、App 因此退出时，<code>applicationWillTerminate(_:)</code> 里看到的状态已经清掉。</li>
+        <li>换标识、旧窗口刚关掉时 App 退出，状态仍是新的那一项。</li>
         <li>打开 <code>AppKitPlus</code> trait 时，窗口与控制器的内容都能用 <code>traitCollection.dismiss()</code> 关窗。</li>
       </ul>
     </div>
@@ -693,9 +724,14 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
         <li>窗口成为 key 时写入值，不再是时写回 <code>nil</code>。</li>
         <li>从一个绑定的窗口切到另一个，状态留下新窗口的值。</li>
         <li>状态变成某个窗口的值，那个窗口提到最前；最小化的会还原。</li>
-        <li>挂在窗口上的 sheet 接收键盘时，状态不变。</li>
-        <li>状态已是自己的值而窗口还没显示，显示时得到焦点；几个窗口一起打开时，得到焦点的是状态指定的那个。</li>
+        <li>挂在窗口上的 sheet 接过键盘、交还键盘时，状态不变，中间也不闪。</li>
+        <li>状态已是自己的值而窗口还没显示，显示时得到焦点。</li>
+        <li>几个窗口一起打开时，得到焦点的是状态指定的那个，窗口各有各的绑定也一样。</li>
+        <li>同一处改动里打开一个窗口、点名另一个已经开着的，得到焦点的是被点名的，不论先后。</li>
+        <li>用户切换窗口之后，绑定自己写回的值不会把窗口拉回来。</li>
         <li>App 不在前台时提到最前，回到前台后别的窗口成为 key，状态写回 <code>nil</code>。</li>
+        <li>App 被隐藏时设状态，回到前台后那个窗口有焦点；没打开过的窗口不会因此出现。</li>
+        <li>绑定时窗口已有焦点，状态写入它的值；状态指着别的窗口时不动。</li>
         <li>状态设成 <code>nil</code>，窗口不动。</li>
         <li>再绑一次换掉前一个；取消绑定后不再写回。</li>
         <li>App 退出时不写回。</li>
@@ -720,7 +756,27 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>检查</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td>macOS 27.2.1 上的全部 AppKit 测试</td><td>默认 trait：Swift Testing 155 条、XCTest 161 条；<code>AppKitPlus</code> trait：160 条、184 条。除下面说的一条测试写法的问题外全部通过，另有 2 条合入前就有的已知问题</td></tr>
+      <tr><td>macOS 26.6.2 虚拟机</td><td>默认 trait：Swift Testing 155 条、XCTest 161 条全部通过；<code>AppKitPlus</code> trait 下与弹出、窗口有关的 80 条全部通过</td></tr>
+      <tr><td>真实窗口的检查：切换、挂 sheet、最小化、隐藏 App、切到别的 App、关闭</td><td>两个系统都正确</td></tr>
+      <tr><td>CaseStudies 的 macOS 版</td><td>编译通过</td></tr>
+      <tr><td>生成 DocC</td><td>新接口没有警告</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <ul>
+    <li>「控制器在窗口关闭后释放」这条测试在 macOS 27 上没过，原因在测试的写法：27 上显示窗口时，AppKit 会把控制器放进当前的自动释放池，测试方法里当场打开的窗口，要等方法返回才放掉。只用 AppKit、不经过库也一样；从 run loop 里打开，或放在自己的池里，关窗后立即释放。测试改成放在自己的池里。</li>
+    <li>两个旧 bug 的回归测试在旧代码上都失败过。</li>
+  </ul>
+  <p>没做的验证：</p>
+  <ul>
+    <li>示例页面没有人工点过：交互式操作要用户另外提出。</li>
+    <li>macOS 14、15 没有跑过。</li>
+  </ul>
 </section>
 
 <section id="follow-ups">
@@ -731,7 +787,7 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>8 条，最近一条：Accepted</summary>
+    <summary>11 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -745,6 +801,9 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
           <tr><td class="numeric">2026-12-26</td><td>内容用新的标记协议，不复用 <code>WindowBackedContent</code></td><td>复用就得接受 <code>NSAlert</code>，而警告框当独立窗口显示时按钮不起作用；写成两套重载则有 18 个</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>退出时不清状态，也不接 <code>NSWindowRestoration</code></td><td>小实验发现退出会逐个关窗；状态留得住，App 存下模型就能恢复窗口</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>Accepted</td><td>用户批准，开始实现。可选工序：各步按顺序在当前会话里做，不同时做、不交给 subagent</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>焦点变化不当场写，等同一处改动到达所有窗口后统一看一次</td><td>否了「只在 <code>windows(items:)</code> 打开几个窗口时合并」：分开绑定的窗口、点名已经开着的窗口，照样会被后开的盖过</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>窗口关闭时，里面弹出的 sheet、popover 一起结束</td><td>AppKit 只让它们下屏，不通知弹出者，状态会一直说还开着；popover 的问题 <code>main</code> 上就有，一并修</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>实现完成，待用户看过后收尾</td><td>用法写在各方法的文档注释与 DocC 首页，不另写使用指南与实现说明；没有新术语</td></tr>
         </tbody>
       </table>
       </div>
