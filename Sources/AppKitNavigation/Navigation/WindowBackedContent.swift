@@ -76,6 +76,7 @@
           completionHandler()
         }
       } else {
+        appKitNavigationKeepWhenClosed()
         parentWindow.beginSheet(self) { _ in
           completionHandler()
         }
@@ -88,8 +89,18 @@
           savePanel.appKitNavigationWriteConfirmedChoice()
         }
       } else {
+        appKitNavigationKeepWhenClosed()
         _ = NSApplication.shared.runModal(for: self)
       }
+    }
+
+    /// Keeps AppKit from releasing the window when it closes.
+    ///
+    /// A window made in code asks for that unless told otherwise, on top of the release ARC does,
+    /// and an app whose user closed such a window crashed. The presenter is what keeps a window
+    /// alive while it is shown.
+    func appKitNavigationKeepWhenClosed() {
+      isReleasedWhenClosed = false
     }
   }
 

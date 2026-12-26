@@ -335,35 +335,23 @@
       transaction: UITransaction,
       didEnd: @escaping @MainActor () -> Void
     ) {
+      window.appKitNavigationKeepWhenClosed()
       let session = NSApplication.shared.beginModalSession(for: window)
-      let closeObserver = OneTimeObserver()
       // NB: Closing the window is what ends the session, whether the user closed it or 'end' did.
-      closeObserver.observer = NotificationObserver(
-        name: NSWindow.willCloseNotification, object: window
-      ) { _ in
-        closeObserver.invalidate()
-        NSApplication.shared.endModalSession(session)
-        ModalStack.modalDidEnd(window)
-        // NB: The window is still on screen while it is about to close.
-        _ = RunLoopWait.until({ !window.isVisible }, then: didEnd)
-      }
+      WindowCloseObserver.observe(
+        window,
+        willClose: {
+          NSApplication.shared.endModalSession(session)
+          ModalStack.modalDidEnd(window)
+        },
+        didClose: didEnd
+      )
     }
 
     func end(_ window: NSWindow, transaction: UITransaction) {
       ModalStack.end(window) {
         window.close()
       }
-    }
-  }
-
-  /// Keeps a notification observer alive until it has fired once.
-  @MainActor
-  private final class OneTimeObserver {
-    var observer: NotificationObserver?
-
-    func invalidate() {
-      observer?.invalidate()
-      observer = nil
     }
   }
 
