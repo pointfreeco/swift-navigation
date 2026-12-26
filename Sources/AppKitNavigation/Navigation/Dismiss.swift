@@ -7,8 +7,8 @@
     /// Dismisses the content this trait collection belongs to, through the binding that showed it.
     ///
     /// Content that a binding pushed onto a ``NavigationStackController``, or showed with
-    /// `navigationDestination`, `present`, `sheet`, `modal`, `modalSession` or `popover`, can
-    /// close itself without knowing how it was shown:
+    /// `navigationDestination`, `present`, `sheet`, `modal`, `modalSession`, `window`, `windows` or
+    /// `popover`, can close itself without knowing how it was shown:
     ///
     /// ```swift
     /// let doneButton = NSButton(title: "Done", target: nil, action: nil)
@@ -92,6 +92,12 @@
   extension NSWindow: DismissActionHost {
     func installDismissAction(_ action: AppKitDismissAction) {
       traitOverrides.dismiss = action
+    }
+  }
+
+  extension NSWindowController: DismissActionHost {
+    func installDismissAction(_ action: AppKitDismissAction) {
+      window?.traitOverrides.dismiss = action
     }
   }
 

@@ -16,6 +16,15 @@
         await MainActor.run { presentation.showAndClosePlainWindow() }
       }
     }
+
+    /// Quitting closes every window. The state that shows them has to stay as it is, so that an app
+    /// that saves it opens the same windows again.
+    @Test("quitting the app leaves the state of its windows as it is", arguments: [false, true])
+    func quitting(whileMinimized isMinimized: Bool) async {
+      await #expect(processExitsWith: .success) { [isMinimized] in
+        await MainActor.run { WindowPresentation.quitWithAWindowOpen(isMinimized: isMinimized) }
+      }
+    }
   }
 
   /// A way of showing a window of the app's own through a binding.
@@ -23,6 +32,7 @@
     case modal
     case modalSession
     case sheet
+    case window
 
     /// Shows a window that nothing configured, closes it the way its close button does, and lets
     /// go of it.
@@ -48,6 +58,8 @@
         case .sheet:
           parentWindow.orderFront(nil)
           parentWindow.sheet(isPresented: $isPresented, content: content)
+        case .window:
+          host.window(isPresented: $isPresented, content: content)
         }
         // NB: Scheduled, since a modal loop blocks this method until the window has closed.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -64,11 +76,32 @@
       Self.spinRunLoop(for: 0.3)
     }
 
+    /// Opens a window, minimizes it if asked to, and quits. Leaves the process with a failure when
+    /// the window ends for its binding, or when the app does not quit.
+    @MainActor
+    static func quitWithAWindowOpen(isMinimized: Bool) {
+      _ = NSApplication.shared
+      let host = NSObject()
+      let window = makePlainWindow()
+      @UIBinding var isPresented = true
+      host.window(isPresented: $isPresented, onDismiss: { _exit(EXIT_FAILURE) }) { window }
+      spinRunLoop(for: 0.3)
+      precondition(window.isVisible, "The window never appeared")
+      if isMinimized {
+        window.miniaturize(nil)
+        spinRunLoop(for: 1)
+        precondition(window.isMiniaturized, "The window was never minimized")
+      }
+      NSApplication.shared.terminate(nil)
+      withExtendedLifetime(host) {}
+      preconditionFailure("The app did not quit")
+    }
+
     @MainActor
     private static func makePlainWindow() -> NSWindow {
       NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 240, height: 160),
-        styleMask: [.titled, .closable],
+        styleMask: [.titled, .closable, .miniaturizable],
         backing: .buffered,
         defer: false
       )
