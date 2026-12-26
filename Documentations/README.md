@@ -20,7 +20,7 @@
 - [0013-appkit-examples-redesign.md](Evolutions/0013-appkit-examples-redesign.md)：macOS 示例改用侧边栏外壳与系统设置式排版，每个弹出行标出导航状态，弹出的 sheet 都能关掉。
 - [0014-raise-macos-minimum.md](Evolutions/0014-raise-macos-minimum.md)：把两份带 AppKitPlus trait 的清单的 macOS 下限从 12 提到 14。
 - [0015-appkit-window-backed-content-marker.md](Evolutions/0015-appkit-window-backed-content-marker.md)：`WindowBackedContent` 去掉全部要求，变成标记协议，弹出逻辑挪进内部协议。
-- [draft-appkit-list-and-focus-bindings.md](Evolutions/draft-appkit-list-and-focus-bindings.md)：控件绑定第三批——列表的右键菜单、双击与多选，单选勾号，任意视图的焦点，手势闭包与数值补缺。
+- [0016-appkit-list-and-focus-bindings.md](Evolutions/0016-appkit-list-and-focus-bindings.md)：控件绑定第三批——列表的右键菜单、双击与多选，单选勾号，任意视图的焦点，手势闭包与数值补缺。
 
 ## Internal
 

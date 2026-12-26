@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - AppKit 控件绑定第三批</title>
+<title>0016 - AppKit 控件绑定第三批</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -177,13 +177,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> AppKit 控件绑定第三批：列表的右键菜单、双击与多选，单选勾号，焦点，手势与数值</h1>
+  <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">0016</span></p>
+  <h1><span class="proposal-number">0016</span> AppKit 控件绑定第三批：列表的右键菜单、双击与多选，单选勾号，焦点，手势与数值</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-26</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-appkit-list-and-focus-bindings.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0016-appkit-list-and-focus-bindings.md</code></dd></div>
   </dl>
 </header>
 
@@ -861,6 +861,7 @@ progressIndicator.bind(value: { [<span class="token-keyword">unowned self</span>
           <tr><td class="numeric">2026-12-26</td><td>按鼠标按下的位置判断用户是不是正在选</td><td>否了「比较选区差异」：App 自己改的选区也会被当成用户在选。鼠标按在别处时，比如拖滑块带动选中，表格照常跟随</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>不允许空选区的表格不特殊处理</td><td>AppKit 清空选区后自己改选第一行，与 App 主动选中无从区分；写进文档注释与已裁决清单</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>实现完成，待用户看过后收尾</td><td>用法写在各方法的文档注释与 DocC 首页，不另写使用指南与实现说明；没有新术语</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>Implemented</td><td>用户看过后验收，合进 <code>main</code> 并推送，取号 0016</td></tr>
         </tbody>
       </table>
       </div>

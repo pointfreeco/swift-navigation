@@ -21,4 +21,4 @@
 | 0013 | [macOS 示例改用侧边栏外壳与系统设置式排版](0013-appkit-examples-redesign.md) | Implemented |
 | 0014 | [把 macOS 下限提到 14](0014-raise-macos-minimum.md) | Implemented |
 | 0015 | [去掉 `WindowBackedContent` 的全部要求](0015-appkit-window-backed-content-marker.md) | Implemented |
-| draft | [AppKit 控件绑定第三批：列表的右键菜单、双击与多选，单选勾号，焦点，手势与数值](draft-appkit-list-and-focus-bindings.md) | In Progress |
+| 0016 | [AppKit 控件绑定第三批：列表的右键菜单、双击与多选，单选勾号，焦点，手势与数值](0016-appkit-list-and-focus-bindings.md) | Implemented |

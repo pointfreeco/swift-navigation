@@ -1,12 +1,12 @@
-# Draft - AppKit 控件绑定第三批：列表的右键菜单、双击与多选，单选勾号，焦点，手势与数值
+# 0016 - AppKit 控件绑定第三批：列表的右键菜单、双击与多选，单选勾号，焦点，手势与数值
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-25
 - **最后更新**: 2026-12-26
 - **所属愿景**: 无
 - **关联提案**: [0003](0003-appkit-common-control-bindings.md)、[0004](0004-appkit-table-selection-bindings.md)、[0009](0009-appkit-more-control-bindings.md)（前两批控件绑定与表格选中，本提案接着补）；[0012](0012-appkit-remove-shim.md)（不交换系统方法，本提案遵守）
-- **实现分支 / PR**: `appkit-list-and-focus-bindings`
+- **实现分支 / PR**: `appkit-list-and-focus-bindings`，已合进 `main`
 - **配套文档**: 无（用法在各方法的文档注释与 DocC 首页）
 - **网页版**: 同目录同名的 `.html`
 
@@ -549,3 +549,4 @@ private var rowsForContextMenu: IndexSet {
 | 2026-12-26 | 按鼠标按下的位置判断用户是不是正在选 | 否了「比较选区差异」：App 自己改的选区也会被当成用户在选。鼠标按在别处时，比如拖滑块带动选中，表格照常跟随 |
 | 2026-12-26 | 不允许空选区的表格不特殊处理 | AppKit 清空选区后自己改选第一行，与 App 主动选中无从区分；写进文档注释与已裁决清单 |
 | 2026-12-26 | 实现完成，待用户看过后收尾 | 用法写在各方法的文档注释与 DocC 首页，不另写使用指南与实现说明；没有新术语 |
+| 2026-12-26 | Implemented | 用户看过后验收，合进 `main` 并推送，取号 0016 |
