@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 由状态打开和关闭独立窗口</title>
+<title>0017 - 由状态打开和关闭独立窗口</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -177,13 +177,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 由状态打开和关闭独立窗口</h1>
+  <p class="eyebrow"><span class="crumb">swift-navigation</span><span class="crumb">Evolutions</span><span class="crumb">0017</span></p>
+  <h1><span class="proposal-number">0017</span> 由状态打开和关闭独立窗口</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-26</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-appkit-standalone-windows.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0017-appkit-standalone-windows.md</code></dd></div>
   </dl>
 </header>
 
@@ -234,7 +234,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p>库里最接近的是 <code>modalSession</code>，但它会挡住 App 其余窗口的输入，不能当普通窗口用。</p>
   <div class="callout callout-warning">
     <p class="callout-title">现有的 bug</p>
-    <p>在 <code>modal</code> 或 <code>modalSession</code> 的闭包里返回一个新建的 <code>NSWindow</code>，用户点关闭按钮后 App 会崩溃。这种窗口的 <code>isReleasedWhenClosed</code> 默认是 <code>true</code>，关闭时 AppKit 会多释放它一次。库的文档没提要关掉它，库自己的测试和示例都关掉了，所以一直没有发现。小实验复现的是不经过库的窗口；库里走的是同一条关闭路径，第 1 步先用测试确认。</p>
+    <p>在 <code>modal</code> 或 <code>modalSession</code> 的闭包里返回一个新建的 <code>NSWindow</code>，用户点关闭按钮后 App 会崩溃。这种窗口的 <code>isReleasedWhenClosed</code> 默认是 <code>true</code>，关闭时 AppKit 会多释放它一次。库的文档没提要关掉它，库自己的测试和示例都关掉了，所以一直没有发现。小实验复现的是不经过库的窗口；经过库的情形由回归测试确认，旧代码上会失败。</p>
   </div>
 </section>
 
@@ -787,7 +787,7 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>11 条，最近一条：实现完成，待用户看过后收尾</summary>
+    <summary>12 条，最近一条：Implemented</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -804,6 +804,7 @@ windows(items: $model.openLogs, id: \.<span class="token-keyword">self</span>) {
           <tr><td class="numeric">2026-12-26</td><td>焦点变化不当场写，等同一处改动到达所有窗口后统一看一次</td><td>否了「只在 <code>windows(items:)</code> 打开几个窗口时合并」：分开绑定的窗口、点名已经开着的窗口，照样会被后开的盖过</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>窗口关闭时，里面弹出的 sheet、popover 一起结束</td><td>AppKit 只让它们下屏，不通知弹出者，状态会一直说还开着；popover 的问题 <code>main</code> 上就有，一并修</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>实现完成，待用户看过后收尾</td><td>用法写在各方法的文档注释与 DocC 首页，不另写使用指南与实现说明；没有新术语</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>Implemented</td><td>用户看过后验收，合进 <code>main</code> 并推送，取号 0017</td></tr>
         </tbody>
       </table>
       </div>

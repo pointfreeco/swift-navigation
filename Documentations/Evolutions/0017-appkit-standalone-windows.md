@@ -1,12 +1,12 @@
-# Draft - 由状态打开和关闭独立窗口
+# 0017 - 由状态打开和关闭独立窗口
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-26
 - **最后更新**: 2026-12-26
 - **所属愿景**: 无
 - **关联提案**: [0005](0005-appkit-presentation-redesign.md)（弹出 API 的生命周期层，本提案直接复用）；[0015](0015-appkit-window-backed-content-marker.md)（内容协议只当标记，本提案照做）；[0016](0016-appkit-list-and-focus-bindings.md)（本提案是它的后续项，焦点绑定的写法也沿用它）
-- **实现分支 / PR**: `appkit-standalone-windows`
+- **实现分支 / PR**: `appkit-standalone-windows`，已合进 `main`
 - **配套文档**: 无（用法写在各方法的文档注释与 DocC 首页）
 - **网页版**: 同目录同名的 `.html`
 
@@ -32,7 +32,7 @@
 
 库里最接近的是 `modalSession`，但它会挡住 App 其余窗口的输入，不能当普通窗口用。
 
-另有一个现有的 bug：在 `modal` 或 `modalSession` 的闭包里返回一个新建的 `NSWindow`，用户点关闭按钮后 App 会崩溃。这种窗口的 `isReleasedWhenClosed` 默认是 `true`，关闭时 AppKit 会多释放它一次（见下面第一个小实验）。库的文档没提要关掉它，库自己的测试和示例都关掉了，所以一直没有发现。小实验复现的是不经过库的窗口；库里走的是同一条关闭路径，第 1 步先用测试确认。
+另有一个现有的 bug：在 `modal` 或 `modalSession` 的闭包里返回一个新建的 `NSWindow`，用户点关闭按钮后 App 会崩溃。这种窗口的 `isReleasedWhenClosed` 默认是 `true`，关闭时 AppKit 会多释放它一次（见下面第一个小实验）。库的文档没提要关掉它，库自己的测试和示例都关掉了，所以一直没有发现。小实验复现的是不经过库的窗口；经过库的情形由回归测试确认，旧代码上会失败。
 
 ## 前期调研
 
@@ -507,3 +507,4 @@ extension RangeReplaceableCollection {
 | 2026-12-26 | 焦点变化不当场写，等同一处改动到达所有窗口后统一看一次 | 否了「只在 `windows(items:)` 打开几个窗口时合并」：分开绑定的窗口、点名已经开着的窗口，照样会被后开的盖过 |
 | 2026-12-26 | 窗口关闭时，里面弹出的 sheet、popover 一起结束 | AppKit 只让它们下屏，不通知弹出者，状态会一直说还开着；popover 的问题 `main` 上就有，一并修 |
 | 2026-12-26 | 实现完成，待用户看过后收尾 | 用法写在各方法的文档注释与 DocC 首页，不另写使用指南与实现说明；没有新术语 |
+| 2026-12-26 | Implemented | 用户看过后验收，合进 `main` 并推送，取号 0017 |
