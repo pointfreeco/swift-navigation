@@ -175,6 +175,165 @@
     }
   }
 
+  // MARK: - A window for each element
+
+  @MainActor
+  extension NSObject {
+    /// Shows a window for each element of a collection that a binding holds.
+    ///
+    /// Adding an element opens a window for it, removing it closes that window, and the windows of
+    /// the other elements stay as they are. When the user closes a window, its element is removed
+    /// from the collection. Every window otherwise behaves as with
+    /// ``window(isPresented:onDismiss:content:)``.
+    ///
+    /// To open a window, or bring it to the front when it is open already, add the element unless
+    /// it is there, and move the focus to its window with
+    /// ``AppKit/NSWindow/bind(focus:equals:)``:
+    ///
+    /// ```swift
+    /// @Observable final class Model {
+    ///   var openNotes: [Note] = []
+    ///   var focusedNoteID: Note.ID?
+    ///
+    ///   func open(_ note: Note) {
+    ///     if !openNotes.contains(where: { $0.id == note.id }) {
+    ///       openNotes.append(note)
+    ///     }
+    ///     focusedNoteID = note.id
+    ///   }
+    /// }
+    ///
+    /// windows(items: $model.openNotes) { [unowned self] note in
+    ///   let windowController = NoteWindowController(note: note)
+    ///   windowController.window?.bind(focus: $model.focusedNoteID, equals: note.id)
+    ///   return windowController
+    /// }
+    /// ```
+    ///
+    /// Elements are told apart by their identity: moving an element, or changing it without
+    /// changing its identity, leaves its window as it is. Elements with the same identity share
+    /// one window, and closing it removes all of them.
+    ///
+    /// - Parameters:
+    ///   - items: A binding to the elements to show windows for.
+    ///   - onDismiss: The closure to execute once a window has closed and left the screen. It is
+    ///     passed the identity of the window's element, which is no longer in the collection when
+    ///     the user closed the window.
+    ///   - content: A closure that returns the window, or the window controller, to show for an
+    ///     element.
+    /// - Returns: A token that stops following the binding once cancelled. Open windows then stay
+    ///   until the user closes them.
+    @discardableResult
+    public func windows<
+      Data: RandomAccessCollection & RangeReplaceableCollection,
+      Content: StandaloneWindowContent
+    >(
+      items: UIBinding<Data>,
+      onDismiss: ((Data.Element.ID) -> Void)? = nil,
+      content: @escaping (Data.Element) -> Content
+    ) -> ObserveToken where Data.Element: Identifiable {
+      bindWindows(items: items, id: \.id, onDismiss: onDismiss) { content($0.wrappedValue) }
+    }
+
+    /// Shows a window for each element of a collection that a binding holds, passing the content a
+    /// binding to the element.
+    ///
+    /// The windows behave as with ``windows(items:onDismiss:content:)``.
+    ///
+    /// - Parameters:
+    ///   - items: A binding to the elements to show windows for.
+    ///   - onDismiss: The closure to execute once a window has closed and left the screen. It is
+    ///     passed the identity of the window's element.
+    ///   - content: A closure that returns the window, or the window controller, to show for an
+    ///     element.
+    /// - Returns: A token that stops following the binding once cancelled.
+    @_disfavoredOverload
+    @discardableResult
+    public func windows<
+      Data: RandomAccessCollection & RangeReplaceableCollection,
+      Content: StandaloneWindowContent
+    >(
+      items: UIBinding<Data>,
+      onDismiss: ((Data.Element.ID) -> Void)? = nil,
+      content: @escaping (UIBinding<Data.Element>) -> Content
+    ) -> ObserveToken where Data.Element: Identifiable {
+      bindWindows(items: items, id: \.id, onDismiss: onDismiss, content: content)
+    }
+
+    /// Shows a window for each element of a collection that a binding holds, telling elements apart
+    /// by the identifier at a key path.
+    ///
+    /// The windows behave as with ``windows(items:onDismiss:content:)``. Pass `\.self` for a
+    /// collection of plain identifiers.
+    ///
+    /// - Parameters:
+    ///   - items: A binding to the elements to show windows for.
+    ///   - id: The key path to an element's identifier.
+    ///   - onDismiss: The closure to execute once a window has closed and left the screen. It is
+    ///     passed the identifier of the window's element.
+    ///   - content: A closure that returns the window, or the window controller, to show for an
+    ///     element.
+    /// - Returns: A token that stops following the binding once cancelled.
+    @discardableResult
+    public func windows<
+      Data: RandomAccessCollection & RangeReplaceableCollection,
+      Identifier: Hashable,
+      Content: StandaloneWindowContent
+    >(
+      items: UIBinding<Data>,
+      id: KeyPath<Data.Element, Identifier>,
+      onDismiss: ((Identifier) -> Void)? = nil,
+      content: @escaping (Data.Element) -> Content
+    ) -> ObserveToken {
+      bindWindows(items: items, id: id, onDismiss: onDismiss) { content($0.wrappedValue) }
+    }
+
+    /// Shows a window for each element of a collection that a binding holds, telling elements apart
+    /// by the identifier at a key path and passing the content a binding to the element.
+    ///
+    /// The windows behave as with ``windows(items:onDismiss:content:)``.
+    ///
+    /// - Parameters:
+    ///   - items: A binding to the elements to show windows for.
+    ///   - id: The key path to an element's identifier.
+    ///   - onDismiss: The closure to execute once a window has closed and left the screen. It is
+    ///     passed the identifier of the window's element.
+    ///   - content: A closure that returns the window, or the window controller, to show for an
+    ///     element.
+    /// - Returns: A token that stops following the binding once cancelled.
+    @_disfavoredOverload
+    @discardableResult
+    public func windows<
+      Data: RandomAccessCollection & RangeReplaceableCollection,
+      Identifier: Hashable,
+      Content: StandaloneWindowContent
+    >(
+      items: UIBinding<Data>,
+      id: KeyPath<Data.Element, Identifier>,
+      onDismiss: ((Identifier) -> Void)? = nil,
+      content: @escaping (UIBinding<Data.Element>) -> Content
+    ) -> ObserveToken {
+      bindWindows(items: items, id: id, onDismiss: onDismiss, content: content)
+    }
+
+    private func bindWindows<
+      Data: RandomAccessCollection & RangeReplaceableCollection,
+      Identifier: Hashable,
+      Content: StandaloneWindowContent
+    >(
+      items: UIBinding<Data>,
+      id: KeyPath<Data.Element, Identifier>,
+      onDismiss: ((Identifier) -> Void)?,
+      content: @escaping (UIBinding<Data.Element>) -> Content
+    ) -> ObserveToken {
+      let presenter = WindowCollectionPresenter(
+        items: items, id: id, owner: self, onDismiss: onDismiss, content: content
+      )
+      addAppKitNavigationPresenter(presenter)
+      return presenter.startFollowing()
+    }
+  }
+
   // MARK: - Style
 
   /// Shows content in a window of its own, which nothing else in the app waits for.

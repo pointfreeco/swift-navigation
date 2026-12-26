@@ -78,6 +78,7 @@
     case collectionView
     case savePanel
     case openPanel
+    case windows
 
     /// The controls whose bindings are in place, kept alive so that the token is cancelled while
     /// its control is still around.
@@ -148,6 +149,11 @@
         let openPanel = NSOpenPanel()
         token = openPanel.bind(urls: $urls)
         control = openPanel
+      case .windows:
+        @UIBinding var identifiers = [1, 2]
+        let owner = NSObject()
+        token = owner.windows(items: $identifiers, id: \.self) { _ in NSWindow() }
+        control = owner
       }
       Self.boundControls.append(control)
       return token
