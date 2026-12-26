@@ -26,27 +26,42 @@
         NotificationObserver(name: NSWindow.willCloseNotification, object: window) { _ in
           observer.stop {
             willClose()
-            // NB: Not from in here, even if the window is off screen already, as a minimized one
-            //     is: AppKit has yet to finish closing it, and would take whatever 'didClose' shows
-            //     in the same window off screen again.
-            var isClosing = true
-            _ = RunLoopWait.until(
-              {
-                defer { isClosing = false }
-                return !isClosing && !window.isVisible
-              },
-              then: didClose
-            )
+            observer.waitUntilClosed(window, then: didClose)
           }
         },
         // NB: Posted before any window is closed.
-        NotificationObserver(
-          name: NSApplication.willTerminateNotification, object: NSApplication.shared
-        ) { _ in
-          observer.stop {}
-        },
+        whenQuitting { observer.stop {} },
       ]
       return { observer.stop {} }
+    }
+
+    private func waitUntilClosed(_ window: NSWindow, then didClose: @escaping @MainActor () -> Void) {
+      // NB: Not right away, even if the window is off screen already, as a minimized one is: AppKit
+      //     has yet to finish closing it, and would take whatever 'didClose' shows in the same
+      //     window off screen again.
+      var isClosing = true
+      let cancelWait = RunLoopWait.until(
+        {
+          defer { isClosing = false }
+          return !isClosing && !window.isVisible
+        },
+        then: { self.stop(didClose) }
+      )
+      // NB: The app may quit because this was its last window. The user did close this one.
+      observers = [
+        Self.whenQuitting {
+          cancelWait()
+          self.stop(didClose)
+        }
+      ]
+    }
+
+    private static func whenQuitting(
+      _ body: @escaping @MainActor () -> Void
+    ) -> NotificationObserver {
+      NotificationObserver(
+        name: NSApplication.willTerminateNotification, object: NSApplication.shared
+      ) { _ in body() }
     }
 
     /// Stops observing, and runs `body` before letting go of the observers: the handler that calls

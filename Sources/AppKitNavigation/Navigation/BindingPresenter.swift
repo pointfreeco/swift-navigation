@@ -26,6 +26,15 @@
       didEnd: @escaping @MainActor () -> Void
     )
 
+    /// Shows `content` as ``begin(_:transaction:didEnd:)`` does, and calls `willEnd` as soon as it
+    /// is certain that the content is about to leave the screen, for a style that can tell.
+    func begin(
+      _ content: Content,
+      transaction: UITransaction,
+      willEnd: @escaping @MainActor () -> Void,
+      didEnd: @escaping @MainActor () -> Void
+    )
+
     /// Asks `content` to leave the screen, which leads to the `didEnd` given to
     /// ``begin(_:transaction:didEnd:)``.
     ///
@@ -38,6 +47,15 @@
     func whenReady(_ body: @escaping @MainActor () -> Void) -> @MainActor () -> Void {
       body()
       return {}
+    }
+
+    func begin(
+      _ content: Content,
+      transaction: UITransaction,
+      willEnd: @escaping @MainActor () -> Void,
+      didEnd: @escaping @MainActor () -> Void
+    ) {
+      begin(content, transaction: transaction, didEnd: didEnd)
     }
   }
 
@@ -225,6 +243,8 @@
       #endif
       let onDismiss = onDismiss
       style.begin(presentation.content, transaction: transaction) { [weak self] in
+        self?.willEnd(presentation)
+      } didEnd: { [weak self] in
         guard !presentation.hasEnded else { return }
         presentation.hasEnded = true
         if let self {
@@ -260,6 +280,14 @@
     private func end(_ presentation: Presentation, transaction: UITransaction) {
       phase = .ending(presentation)
       style.end(presentation.content, transaction: transaction)
+    }
+
+    /// Clears the binding ahead of ``didEnd(_:)`` when the content is ending on its own. An app that
+    /// quits once its last window has closed looks at the state before the content is gone.
+    private func willEnd(_ presentation: Presentation) {
+      guard case let .presented(current) = phase, current === presentation else { return }
+      phase = .ending(presentation)
+      presentation.clearItem()
     }
 
     private func didEnd(_ presentation: Presentation) {

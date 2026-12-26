@@ -56,7 +56,10 @@ extension NSWindow {
         focus: UIBinding<Value?>, equals value: Value
     ) -> ObserveToken {
         unbindFocus()
-        let focusObserver = WindowFocusObserver(window: self) { hasFocus in
+        let focusObserver = WindowFocusObserver(
+            window: self,
+            namesAnotherWindow: { focus.wrappedValue.map { $0 != value } ?? false }
+        ) { hasFocus in
             // NB: Focus that moves from one bound window to another is reported by both. Only the
             //     window the binding still names may clear it, so that the window gaining focus has
             //     the last word.
@@ -124,9 +127,7 @@ extension NSWindow {
     fileprivate var hasFocus: Bool {
         // NB: A window whose sheet comes up stops being the key window, and asked to become it
         //     again, hands the keyboard to the sheet. A popover leaves its window the key window.
-        //     The app names the sheet its key window before the sheet knows it is, which is when
-        //     the window reports that it no longer is.
-        isKeyWindow || sheets.contains { $0.hasFocus || $0 === NSApplication.shared.keyWindow }
+        isKeyWindow || sheets.contains { $0.hasFocus }
     }
 }
 
@@ -134,184 +135,205 @@ extension NSWindow {
 @MainActor
 private final class WindowFocusObserver {
     private weak var window: NSWindow?
+    private let namesAnotherWindow: @MainActor () -> Bool
     private let onFocusChange: @MainActor (_ hasFocus: Bool) -> Void
+    /// Whether the state named another window when this one's focus last changed.
+    private var namedAnotherWindow = false
+    /// Whether the window had focus when it was last looked at, which is what the state knows.
     private var hadFocus: Bool
+    /// Whether the state asks for the window, which has not been brought to the front for it yet.
+    private var isRequested = false
     /// Cancels the wait for the window to be shown, while it was asked for and is off screen.
     private var cancelWait: (@MainActor () -> Void)?
     /// Whether the window was brought to the front without receiving focus, which it does once the
     /// app becomes active.
     private var isAwaitingFocus = false
+    private var hasAnotherWindowGainedFocus = false
     /// Whether the window was open when the user hid the app. The windows of a hidden app are off
     /// screen, the way closed ones are.
     private var isOpenInHiddenApp = false
+    private var isInvalidated = false
     private var notificationObservers: [NotificationObserver] = []
 
     /// - Parameters:
     ///   - window: The window to observe, which is not kept alive.
-    ///   - onFocusChange: Called as soon as the window has gained or lost focus, and when a window
-    ///     that was asked for turns out not to receive it.
-    init(window: NSWindow, onFocusChange: @escaping @MainActor (_ hasFocus: Bool) -> Void) {
+    ///   - namesAnotherWindow: Whether the state asks for a window other than this one.
+    ///   - onFocusChange: Called when the window has gained or lost focus, and when a window that was
+    ///     asked for turns out not to receive it.
+    init(
+        window: NSWindow,
+        namesAnotherWindow: @escaping @MainActor () -> Bool,
+        onFocusChange: @escaping @MainActor (_ hasFocus: Bool) -> Void
+    ) {
         self.window = window
+        self.namesAnotherWindow = namesAnotherWindow
         self.onFocusChange = onFocusChange
         hadFocus = window.hasFocus
         // NB: Of any window, since the one that matters may be a sheet of this one.
-        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
-            notificationObservers.append(
-                NotificationObserver(name: name, object: nil) { [weak self] notification in
-                    self?.keyWindowDidChange(
-                        isGained: notification.name == NSWindow.didBecomeKeyNotification
-                    )
-                }
-            )
+        observe(NSWindow.didBecomeKeyNotification, of: nil) { observer, notification in
+            if notification.object as? NSWindow !== observer.window {
+                observer.hasAnotherWindowGainedFocus = true
+            }
+            WindowFocusUpdate.schedule(for: observer)
         }
-        notificationObservers.append(
-            NotificationObserver(name: NSWindow.willCloseNotification, object: window) {
-                [weak self] _ in
-                self?.isOpenInHiddenApp = false
-                self?.giveUpAwaitingFocus()
-            }
-        )
-        notificationObservers.append(
-            NotificationObserver(
-                name: NSApplication.willHideNotification, object: NSApplication.shared
-            ) { [weak self] _ in
-                guard let self else { return }
-                isOpenInHiddenApp = isWindowOpen
-            }
-        )
-        notificationObservers.append(
-            NotificationObserver(
-                name: NSApplication.didUnhideNotification, object: NSApplication.shared
-            ) { [weak self] _ in
-                self?.isOpenInHiddenApp = false
-            }
-        )
+        observe(NSWindow.didResignKeyNotification, of: nil) { observer, _ in
+            WindowFocusUpdate.schedule(for: observer)
+        }
+        observe(NSWindow.willCloseNotification, of: window) { observer, _ in
+            observer.windowWillClose()
+        }
+        observe(NSApplication.willHideNotification, of: NSApplication.shared) { observer, _ in
+            observer.isOpenInHiddenApp = observer.isWindowOpen
+        }
+        observe(NSApplication.didUnhideNotification, of: NSApplication.shared) { observer, _ in
+            observer.isOpenInHiddenApp = false
+        }
         // NB: Quitting closes every window, which is not the user leaving them.
+        observe(NSApplication.willTerminateNotification, of: NSApplication.shared) { observer, _ in
+            observer.invalidate()
+        }
+    }
+
+    private func observe(
+        _ name: Notification.Name,
+        of object: AnyObject?,
+        _ handler: @escaping @MainActor (WindowFocusObserver, Notification) -> Void
+    ) {
         notificationObservers.append(
-            NotificationObserver(
-                name: NSApplication.willTerminateNotification, object: NSApplication.shared
-            ) { [weak self] _ in
-                self?.invalidate()
+            NotificationObserver(name: name, object: object) { [weak self] notification in
+                guard let self else { return }
+                handler(self, notification)
             }
         )
     }
 
     func invalidate() {
+        isInvalidated = true
         cancelRequest()
         for observer in notificationObservers {
             observer.invalidate()
         }
     }
 
-    // MARK: - Asking for focus
-
-    /// Brings the window to the front, or does so once it is shown.
+    /// Asks for the window to be brought to the front, now or once it is shown.
     func requestFocus() {
-        guard let window, !window.hasFocus, cancelWait == nil, !isAwaitingFocus else { return }
-        if WindowFocusBatch.isRunning {
-            WindowFocusBatch.deferReport(of: self)
-        }
-        guard !isWindowOpen else {
-            bringWindowForward()
-            return
-        }
-        cancelWait = RunLoopWait.until({ [weak self] in self?.isWindowOpen ?? true }) {
-            [weak self] in
-            self?.requestDeferredFocus()
-        }
+        // NB: Going by what the state knows rather than by who has focus now: when they differ, the
+        //     user has moved on, and this is only the binding's own report coming back.
+        guard !hadFocus else { return }
+        isRequested = true
+        WindowFocusUpdate.schedule(for: self)
     }
 
     /// Forgets a request that is no longer wanted.
     func cancelRequest() {
+        isRequested = false
+        isAwaitingFocus = false
         cancelWait?()
         cancelWait = nil
-        isAwaitingFocus = false
     }
 
-    /// Brings the window to the front if it was asked for before it was shown.
-    func requestDeferredFocus() {
-        guard cancelWait != nil, isWindowOpen else { return }
+    /// Remembers what the state asks for as an update is scheduled.
+    func updateWillBeScheduled() {
+        namedAnotherWindow = namesAnotherWindow()
+    }
+
+    /// Brings the window to the front if it is asked for, or waits until it is shown.
+    func fulfillRequest() {
+        guard isRequested, !isInvalidated, let window else { return }
+        guard isWindowOpen else {
+            waitUntilTheWindowIsOpen()
+            return
+        }
         cancelRequest()
-        bringWindowForward()
-    }
-
-    private func bringWindowForward() {
-        guard let window, !window.hasFocus else { return }
+        guard !window.hasFocus else { return }
         window.makeKeyAndOrderFront(nil)
         isAwaitingFocus = !window.hasFocus
+        hasAnotherWindowGainedFocus = false
+    }
+
+    /// Reports whether the window has focus, if that is not what was last reported.
+    func reportFocus() {
+        guard !isInvalidated else { return }
+        let hasFocus = window?.hasFocus ?? false
+        if hasFocus, !hadFocus, !namedAnotherWindow, namesAnotherWindow() {
+            // NB: The state came to ask for another window after this one received focus, and that
+            //     request is still on its way. It is the later of the two, so it wins.
+            WindowFocusUpdate.schedule(for: self)
+            return
+        }
+        if hasFocus != hadFocus {
+            hadFocus = hasFocus
+            isAwaitingFocus = false
+            onFocusChange(hasFocus)
+        } else if isAwaitingFocus, hasAnotherWindowGainedFocus {
+            // NB: The app is active again, and the user chose another window.
+            isAwaitingFocus = false
+            onFocusChange(false)
+        }
+        hasAnotherWindowGainedFocus = false
+    }
+
+    private func windowWillClose() {
+        isOpenInHiddenApp = false
+        // NB: Right away, since the window may be gone by the time the next update comes.
+        guard hadFocus || isAwaitingFocus else { return }
+        hadFocus = false
+        isAwaitingFocus = false
+        onFocusChange(false)
+    }
+
+    private func waitUntilTheWindowIsOpen() {
+        guard cancelWait == nil else { return }
+        cancelWait = RunLoopWait.until(
+            { [weak self] in
+                guard let self, window != nil else { return true }
+                return isWindowOpen
+            },
+            then: { [weak self] in
+                guard let self else { return }
+                cancelWait = nil
+                WindowFocusUpdate.schedule(for: self)
+            }
+        )
     }
 
     private var isWindowOpen: Bool {
         guard let window else { return false }
         return window.isVisible || window.isMiniaturized || isOpenInHiddenApp
     }
-
-    // MARK: - Reporting focus
-
-    private func keyWindowDidChange(isGained: Bool) {
-        guard !WindowFocusBatch.isRunning else {
-            WindowFocusBatch.deferReport(of: self)
-            return
-        }
-        reportFocusChange()
-        if isGained, !hadFocus {
-            // NB: The app is active again, and the user chose another window.
-            giveUpAwaitingFocus()
-        }
-    }
-
-    /// Reports whether the window has focus, if that changed since the last report.
-    func reportFocusChange() {
-        guard let window else { return }
-        let hasFocus = window.hasFocus
-        guard hasFocus != hadFocus else { return }
-        hadFocus = hasFocus
-        if hasFocus {
-            cancelRequest()
-        }
-        onFocusChange(hasFocus)
-    }
-
-    /// Reports that a window that was brought to the front will not receive focus after all.
-    private func giveUpAwaitingFocus() {
-        guard isAwaitingFocus else { return }
-        isAwaitingFocus = false
-        onFocusChange(false)
-    }
 }
 
-/// Opens several windows as one change of focus.
+/// Looks at who has focus once everything that happens in one go has happened.
 ///
-/// Every window that opens becomes the key window, so each would report focus before the next one
-/// takes it away, and the state that names one of them would end up naming the last. Bound windows
-/// look at who has focus only once all of them are open, and the one the state names comes first.
+/// Every window that opens becomes the key window, and so does one the state asks for. A model that
+/// opens windows and names the one to have focus does all of that at once, but it reaches the windows
+/// one by one, in no particular order. Looked at in between, the last one to open would end up in
+/// front, and in the state.
 @MainActor
-enum WindowFocusBatch {
-    private static var depth = 0
-    private static var deferredObservers: [WindowFocusObserver] = []
+private enum WindowFocusUpdate {
+    private static var observers: [WindowFocusObserver] = []
 
-    fileprivate static var isRunning: Bool { depth > 0 }
-
-    /// Runs `openWindows`, which shows any number of windows.
-    static func run(_ openWindows: () -> Void) {
-        depth += 1
-        openWindows()
-        depth -= 1
-        guard depth == 0 else { return }
-        let observers = deferredObservers
-        deferredObservers = []
-        for observer in observers {
-            observer.requestDeferredFocus()
+    static func schedule(for observer: WindowFocusObserver) {
+        if observers.isEmpty {
+            // NB: Behind the re-runs of 'observe' that are on the main queue already.
+            DispatchQueue.main.async {
+                MainActor._assumeIsolated(run)
+            }
         }
-        for observer in observers {
-            observer.reportFocusChange()
-        }
+        guard !observers.contains(where: { $0 === observer }) else { return }
+        observer.updateWillBeScheduled()
+        observers.append(observer)
     }
 
-    /// Has `observer` look at who has focus once all the windows are open.
-    fileprivate static func deferReport(of observer: WindowFocusObserver) {
-        guard !deferredObservers.contains(where: { $0 === observer }) else { return }
-        deferredObservers.append(observer)
+    private static func run() {
+        let scheduledObservers = observers
+        observers = []
+        for observer in scheduledObservers {
+            observer.fulfillRequest()
+        }
+        for observer in scheduledObservers {
+            observer.reportFocus()
+        }
     }
 }
 #endif

@@ -78,31 +78,43 @@
       close()
     }
 
-    /// Ends the sheets attached to the window, and what its view controllers present, along with
-    /// whatever those show in turn.
+    /// Ends the sheets attached to the window, and what the view controllers in it present, along
+    /// with whatever those show in turn.
     ///
     /// Closing a window takes all of that off screen, but never tells whoever showed it, whose
     /// state would go on saying it is up.
     func appKitNavigationEndPresentedContent() {
       for sheet in sheets {
         sheet.appKitNavigationEndPresentedContent()
-        // NB: Ending the sheet a view controller is presented as would leave the view controller
-        //     presented.
-        guard sheet.contentViewController?.presentingViewController == nil else { continue }
-        endSheet(sheet)
+        if let viewController = sheet.contentViewController,
+          let presentingViewController = viewController.presentingViewController
+        {
+          // NB: Ending the sheet would leave the view controller presented.
+          presentingViewController.dismiss(viewController)
+        } else {
+          endSheet(sheet)
+        }
       }
-      contentViewController?.appKitNavigationDismissPresentedViewControllers()
+      // NB: From the frame view, which has the title bar's accessories in it as well.
+      (contentView?.superview ?? contentView)?.appKitNavigationDismissPresentedViewControllers()
     }
   }
 
-  extension NSViewController {
+  extension NSView {
+    /// Dismisses what the view controllers of this view and its subviews present, other than as a
+    /// sheet.
     fileprivate func appKitNavigationDismissPresentedViewControllers() {
-      for viewController in presentedViewControllers ?? [] {
-        viewController.appKitNavigationDismissPresentedViewControllers()
-        dismiss(viewController)
+      // NB: A view controller is its view's next responder. Its window need not know about it.
+      if let viewController = nextResponder as? NSViewController {
+        for presentedViewController in viewController.presentedViewControllers ?? [] {
+          let view = presentedViewController.viewIfLoaded
+          guard view?.window?.sheetParent == nil else { continue }
+          view?.appKitNavigationDismissPresentedViewControllers()
+          viewController.dismiss(presentedViewController)
+        }
       }
-      for child in children {
-        child.appKitNavigationDismissPresentedViewControllers()
+      for subview in subviews {
+        subview.appKitNavigationDismissPresentedViewControllers()
       }
     }
   }

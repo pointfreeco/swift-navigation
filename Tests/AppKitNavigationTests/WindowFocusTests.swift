@@ -19,15 +19,7 @@
       super.setUp()
       MainActor.assumeIsolated {
         _ = NSApplication.shared
-        KeyboardFocus.startStandingInForAppKit()
       }
-    }
-
-    override func tearDown() {
-      MainActor.assumeIsolated {
-        KeyboardFocus.stopStandingInForAppKit()
-      }
-      super.tearDown()
     }
 
     // MARK: - From the window to the state
@@ -41,15 +33,19 @@
       @UIBinding var focusedPane: Pane?
       library.bind(focus: $focusedPane, equals: .library)
       activity.bind(focus: $focusedPane, equals: .activity)
+      settle()
       XCTAssertNil(focusedPane)
 
       library.makeKeyAndOrderFront(nil)
+      settle()
       XCTAssertEqual(focusedPane, .library)
 
       activity.makeKeyAndOrderFront(nil)
+      settle()
       XCTAssertEqual(focusedPane, .activity)
 
       unbound.makeKeyAndOrderFront(nil)
+      settle()
       XCTAssertNil(focusedPane, "A window that lost focus to one that is not bound is still named")
     }
 
@@ -60,12 +56,15 @@
       @UIBinding var isFocused = false
       library.bind(focus: $isFocused)
       library.makeKeyAndOrderFront(nil)
+      settle()
       XCTAssertTrue(isFocused)
 
       focus.deactivateApp()
+      settle()
       XCTAssertFalse(isFocused)
 
       focus.activateApp()
+      settle()
       XCTAssertTrue(isFocused)
     }
 
@@ -76,10 +75,12 @@
       @UIBinding var isFocused = false
       library.bind(focus: $isFocused)
       library.makeKeyAndOrderFront(nil)
+      settle()
       XCTAssertTrue(isFocused)
 
       library.close()
 
+      settle()
       XCTAssertFalse(isFocused)
     }
 
@@ -98,11 +99,20 @@
       XCTAssertTrue(waitUntil { library.attachedSheet === sheet }, "The sheet never appeared")
 
       focus.makeKey(sheet)
+      settle()
       XCTAssertEqual(
         model.history, [.library], "The sheet took the focus from its window, if only for a moment"
       )
 
+      focus.makeKey(library)
+      settle()
+      XCTAssertEqual(
+        model.history, [.library], "The window lost the focus as its sheet gave it back"
+      )
+      focus.makeKey(sheet)
+
       activity.makeKeyAndOrderFront(nil)
+      settle()
       XCTAssertEqual(model.focused, .activity)
 
       library.endSheet(sheet)
@@ -116,6 +126,7 @@
       library.makeKeyAndOrderFront(nil)
       @UIBinding var isFocused = false
       library.bind(focus: $isFocused)
+      settle()
       XCTAssertTrue(isFocused, "The state does not know which window has the focus")
     }
 
@@ -129,9 +140,11 @@
       library.makeKeyAndOrderFront(nil)
       @UIBinding var focusedPane: Pane? = .activity
       library.bind(focus: $focusedPane, equals: .library)
+      settle()
       XCTAssertEqual(focusedPane, .activity)
 
       activity.bind(focus: $focusedPane, equals: .activity)
+      settle()
       XCTAssertEqual(focus.keyWindow, activity)
       XCTAssertEqual(focusedPane, .activity)
     }
@@ -239,6 +252,7 @@
       activity.makeKeyAndOrderFront(nil)
       library.makeKeyAndOrderFront(nil)
       focus.deactivateApp()
+      settle()
       XCTAssertNil(focusedPane)
 
       focusedPane = .activity
@@ -246,6 +260,7 @@
       XCTAssertEqual(focusedPane, .activity, "The request was dropped before the app was active")
 
       focus.activateApp()
+      settle()
       XCTAssertEqual(focusedPane, .activity)
       XCTAssertEqual(focus.keyWindow, activity)
     }
@@ -264,6 +279,7 @@
       library.makeKeyAndOrderFront(nil)
       activity.makeKeyAndOrderFront(nil)
       focus.hideApp()
+      settle()
       XCTAssertNil(focusedPane)
 
       focusedPane = .library
@@ -294,6 +310,7 @@
 
       focus.activateApp(clicking: unbound)
 
+      settle()
       XCTAssertFalse(isFocused, "The state names a window that does not have the focus")
     }
 
@@ -310,6 +327,7 @@
 
       library.close()
 
+      settle()
       XCTAssertFalse(isFocused)
     }
 
@@ -339,6 +357,7 @@
       open(.library)
       XCTAssertTrue(waitUntil { windows[.library] != nil && focus.keyWindow === windows[.library] })
       open(.activity)
+      settle()
       XCTAssertTrue(
         waitUntil { windows[.activity] != nil && focus.keyWindow === windows[.activity] }
       )
@@ -378,6 +397,7 @@
         XCTAssertEqual(focusedPane, .activity, "app active: \(isAppActive)")
         XCTAssertEqual(focus.frontWindow, windows[.activity], "app active: \(isAppActive)")
         focus.activateApp()
+        settle()
         XCTAssertEqual(focusedPane, .activity)
       }
     }
@@ -398,6 +418,89 @@
       XCTAssertEqual(focusedPane, .activity)
     }
 
+    /// The state may ask for a window that is open in the same go as it opens another one.
+    @MainActor
+    func testOpeningAWindowDoesNotUndoARequestMadeTogetherWithIt() {
+      for asksFirst in [true, false] {
+        let focus = KeyboardFocus()
+        let host = NSObject()
+        @UIBinding var openPanes: [Pane] = [.library, .activity]
+        @UIBinding var focusedPane: Pane?
+        var windows: [Pane: NSWindow] = [:]
+        host.windows(items: $openPanes, id: \.self) { pane in
+          let window = self.makeWindow(focus)
+          window.bind(focus: $focusedPane, equals: pane)
+          windows[pane] = window
+          return window
+        }
+        settle()
+        XCTAssertEqual(focusedPane, .activity)
+
+        if asksFirst { focusedPane = .library }
+        openPanes.append(.settings)
+        if !asksFirst { focusedPane = .library }
+        XCTAssertTrue(waitUntil { windows[.settings]?.isVisible == true }, "It never opened")
+        settle()
+
+        XCTAssertEqual(focusedPane, .library, "asked before opening: \(asksFirst)")
+        XCTAssertEqual(focus.keyWindow, windows[.library], "asked before opening: \(asksFirst)")
+      }
+    }
+
+    /// Each window may well be shown through a binding of its own.
+    @MainActor
+    func testOfWindowsWithBindingsOfTheirOwnTheOneTheStateNamesHasFocus() {
+      for isAppActive in [true, false] {
+        let focus = KeyboardFocus()
+        if !isAppActive {
+          focus.deactivateApp()
+        }
+        let host = NSObject()
+        let library = makeWindow(focus)
+        let activity = makeWindow(focus)
+        @UIBinding var isLibraryOpen = true
+        @UIBinding var isActivityOpen = true
+        @UIBinding var focusedPane: Pane? = .library
+        host.window(isPresented: $isLibraryOpen) {
+          library.bind(focus: $focusedPane, equals: .library)
+          return library
+        }
+        host.window(isPresented: $isActivityOpen) {
+          activity.bind(focus: $focusedPane, equals: .activity)
+          return activity
+        }
+        settle()
+
+        XCTAssertEqual(focusedPane, .library, "app active: \(isAppActive)")
+        XCTAssertEqual(focus.frontWindow, library, "app active: \(isAppActive)")
+        focus.activateApp()
+        settle()
+        XCTAssertEqual(focusedPane, .library, "app active: \(isAppActive)")
+        XCTAssertEqual(focus.keyWindow, library, "app active: \(isAppActive)")
+      }
+    }
+
+    /// What the binding writes comes back to it a moment later, by when the user may have moved on.
+    @MainActor
+    func testTheStateFollowingTheUserDoesNotBringAWindowBack() {
+      let focus = KeyboardFocus()
+      let library = makeWindow(focus)
+      let activity = makeWindow(focus)
+      @UIBinding var focusedPane: Pane?
+      library.bind(focus: $focusedPane, equals: .library)
+      activity.bind(focus: $focusedPane, equals: .activity)
+      for _ in 0..<5 {
+        library.makeKeyAndOrderFront(nil)
+        activity.makeKeyAndOrderFront(nil)
+        library.makeKeyAndOrderFront(nil)
+        _ = waitUntil { focusedPane == .library }
+        activity.makeKeyAndOrderFront(nil)
+        settle()
+        XCTAssertEqual(focus.keyWindow, activity, "The binding took the focus back")
+        XCTAssertEqual(focusedPane, .activity)
+      }
+    }
+
     // MARK: - Lifetime
 
     @MainActor
@@ -410,11 +513,13 @@
       library.bind(focus: $isSecondFocused)
 
       library.makeKeyAndOrderFront(nil)
+      settle()
       XCTAssertFalse(isFirstFocused)
       XCTAssertTrue(isSecondFocused)
 
       library.unbindFocus()
       focus.makeKey(nil)
+      settle()
       XCTAssertTrue(isSecondFocused, "The state changed after its binding was removed")
     }
 
@@ -440,12 +545,14 @@
       @UIBinding var isFocused = false
       library.bind(focus: $isFocused)
       library.makeKeyAndOrderFront(nil)
+      settle()
 
       NotificationCenter.default.post(
         name: NSApplication.willTerminateNotification, object: NSApplication.shared
       )
       library.close()
 
+      settle()
       XCTAssertTrue(isFocused)
     }
 
@@ -480,48 +587,14 @@
   /// Decides which window is the key window in place of AppKit.
   @MainActor
   private final class KeyboardFocus {
-    /// The one whose key window `NSApplication` reports.
-    private static weak var current: KeyboardFocus?
-    private static var originalKeyWindowGetter: IMP?
-
     private(set) weak var keyWindow: NSWindow?
-    /// The window that knows it is the key window. While focus moves, the app already names the new
-    /// key window, but the window itself does not know yet.
+    /// The window that knows it is the key window. The one that loses the focus is told before the
+    /// one that gains it knows.
     fileprivate private(set) weak var informedKeyWindow: NSWindow?
     /// The window that is in front, which becomes the key window when the app becomes active.
     private(set) weak var frontWindow: NSWindow?
     private var isAppActive = true
     fileprivate private(set) var isAppHidden = false
-
-    init() {
-      Self.current = self
-    }
-
-    static func startStandingInForAppKit() {
-      guard
-        originalKeyWindowGetter == nil,
-        let getter = class_getInstanceMethod(
-          NSApplication.self, #selector(getter: NSApplication.keyWindow)
-        )
-      else { return }
-      let keyWindow: @convention(block) (NSApplication) -> NSWindow? = { _ in
-        MainActor.assumeIsolated { current?.keyWindow }
-      }
-      originalKeyWindowGetter = method_setImplementation(
-        getter, imp_implementationWithBlock(keyWindow)
-      )
-    }
-
-    static func stopStandingInForAppKit() {
-      guard
-        let originalGetter = originalKeyWindowGetter,
-        let getter = class_getInstanceMethod(
-          NSApplication.self, #selector(getter: NSApplication.keyWindow)
-        )
-      else { return }
-      method_setImplementation(getter, originalGetter)
-      originalKeyWindowGetter = nil
-    }
 
     func bringForward(_ window: NSWindow) {
       // NB: Ordering a window of a hidden app in shows the app, without making it active.

@@ -14,6 +14,52 @@
     }
   }
 
+  extension QuittingTests {
+    /// Here the user did close the window, and quitting is only what follows from it.
+    @Test("closing the last window clears its state, even when that quits the app")
+    func closingTheLastWindow() async {
+      await #expect(processExitsWith: .success) {
+        await MainActor.run { closeTheLastWindow() }
+      }
+    }
+  }
+
+  /// Runs an app that quits after its last window closes, and closes the one it has. The process
+  /// exits with a failure when the state still says the window is open as the app quits.
+  @MainActor
+  private func closeTheLastWindow() {
+    final class Delegate: NSObject, NSApplicationDelegate {
+      let isWindowOpen: () -> Bool
+
+      init(isWindowOpen: @escaping () -> Bool) {
+        self.isWindowOpen = isWindowOpen
+      }
+
+      func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+      func applicationWillTerminate(_ notification: Notification) {
+        _exit(isWindowOpen() ? EXIT_FAILURE : EXIT_SUCCESS)
+      }
+    }
+    let application = NSApplication.shared
+    application.setActivationPolicy(.accessory)
+    let host = NSObject()
+    let window = makeWindow()
+    @UIBinding var isPresented = true
+    host.window(isPresented: $isPresented) { window }
+    let delegate = Delegate(isWindowOpen: { isPresented })
+    application.delegate = delegate
+    // NB: From a timer rather than the main queue, which this function keeps busy.
+    let closeTimer = Timer(timeInterval: 0.5, repeats: false) { _ in
+      MainActor.assumeIsolated { window.performClose(nil) }
+    }
+    RunLoop.main.add(closeTimer, forMode: .common)
+    let failureTimer = Timer(timeInterval: 5, repeats: false) { _ in _exit(EXIT_FAILURE) }
+    RunLoop.main.add(failureTimer, forMode: .common)
+    application.run()
+    withExtendedLifetime((host, delegate)) {}
+  }
+
   /// Opens a window, minimizes it if asked to, and quits. The process exits with a failure when the
   /// state changes on the way out, or when the app does not quit.
   @MainActor

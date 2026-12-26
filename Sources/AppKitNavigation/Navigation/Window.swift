@@ -345,6 +345,15 @@
       transaction: UITransaction,
       didEnd: @escaping @MainActor () -> Void
     ) {
+      begin(content, transaction: transaction, willEnd: {}, didEnd: didEnd)
+    }
+
+    func begin(
+      _ content: Content,
+      transaction: UITransaction,
+      willEnd: @escaping @MainActor () -> Void,
+      didEnd: @escaping @MainActor () -> Void
+    ) {
       guard let (presentableContent, window) = content.presentableStandaloneContent() else {
         didEnd()
         return
@@ -355,7 +364,10 @@
       WindowCloseObserver.observe(
         window,
         // NB: The user cannot close a window that has a sheet, but can close one with a popover.
-        willClose: { window.appKitNavigationEndPresentedContent() },
+        willClose: {
+          willEnd()
+          window.appKitNavigationEndPresentedContent()
+        },
         didClose: didEnd
       )
       presentableContent.appKitNavigationShowWindow()

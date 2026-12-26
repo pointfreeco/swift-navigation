@@ -57,9 +57,9 @@
     }
 
     private func openMissingWindows() {
-      let identifiers = items.wrappedValue.map { $0[keyPath: id] }
-      WindowFocusBatch.run {
-        for identifier in identifiers where windowTokens[identifier] == nil {
+      for element in items.wrappedValue {
+        let identifier = element[keyPath: id]
+        if windowTokens[identifier] == nil {
           openWindow(for: identifier)
         }
       }

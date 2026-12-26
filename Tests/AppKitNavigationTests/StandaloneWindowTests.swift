@@ -247,6 +247,66 @@
       XCTAssertTrue(waitUntil { !isSheetPresented }, "The sheet's binding still says it is up")
     }
 
+    /// A window may show a view controller's view without knowing the view controller.
+    @MainActor
+    func testClosingThroughTheBindingEndsWhatAViewControllerBehindItsViewPresented() {
+      for style in ["sheet", "popover"] {
+        let host = NSObject()
+        let content = makeViewController()
+        let window = makeWindow()
+        window.contentView = NSView(frame: content.view.frame)
+        window.contentView?.addSubview(content.view)
+        let child = makeViewController(width: 80, height: 40)
+        @UIBinding var isPresented = true
+        @UIBinding var isChildPresented = true
+        host.window(isPresented: $isPresented) { window }
+        content.present(
+          isPresented: $isChildPresented,
+          style: style == "sheet"
+            ? .sheet
+            : .popover(
+              rect: content.view.bounds, view: content.view, preferredEdge: .maxY,
+              behavior: .applicationDefined
+            )
+        ) { child }
+        XCTAssertTrue(
+          waitUntil { child.viewIfLoaded?.window?.isVisible == true }, "The \(style) never appeared"
+        )
+
+        isPresented = false
+
+        XCTAssertTrue(waitUntil { !window.isVisible }, "The window never closed")
+        XCTAssertTrue(
+          waitUntil { !isChildPresented }, "The \(style)'s binding still says it is up"
+        )
+      }
+    }
+
+    @MainActor
+    func testClosingThroughTheBindingEndsAPopoverInItsSheet() {
+      let host = NSObject()
+      let window = makeWindow()
+      let sheetWindow = makeWindow()
+      let popovers = recordShownPopovers()
+      @UIBinding var isPresented = true
+      @UIBinding var isSheetPresented = true
+      @UIBinding var isPopoverPresented = true
+      host.window(isPresented: $isPresented) { window }
+      window.sheet(isPresented: $isSheetPresented) { sheetWindow }
+      sheetWindow.contentView?.popover(
+        isPresented: $isPopoverPresented, behavior: .applicationDefined
+      ) { self.makeViewController(width: 80, height: 40) }
+      XCTAssertTrue(
+        waitUntil { popovers.shownPopovers.last?.isShown == true }, "The popover never appeared"
+      )
+
+      isPresented = false
+
+      XCTAssertTrue(waitUntil { !window.isVisible }, "The window never closed")
+      XCTAssertTrue(waitUntil { !isSheetPresented }, "The sheet's binding still says it is up")
+      XCTAssertTrue(waitUntil { !isPopoverPresented }, "The popover's binding still says it is up")
+    }
+
     @MainActor
     func testClosingThroughTheBindingEndsAPopoverInTheWindow() {
       let host = NSObject()
@@ -416,7 +476,7 @@
       isPresented = true
       window.close()
       XCTAssertTrue(waitUntil { !isPresented }, "Closing the window did not write 'false' back")
-      XCTAssertEqual(dismissCount, 1)
+      XCTAssertTrue(waitUntil { dismissCount == 1 }, "'onDismiss' never ran")
     }
 
     /// A window nothing but the binding knows about.

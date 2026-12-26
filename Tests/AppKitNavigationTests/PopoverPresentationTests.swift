@@ -192,6 +192,25 @@
     }
 
     @MainActor
+    func testEndingTheSheetAPopoverIsInEndsThePopover() {
+      let host = makeHost()
+      let sheetWindow = makeWindow()
+      let recorder = recordShownPopovers()
+      @UIBinding var isPresented = true
+      sheetWindow.contentView?.popover(isPresented: $isPresented, behavior: .applicationDefined) {
+        self.makeViewController(width: 80, height: 40)
+      }
+      host.window.beginSheet(sheetWindow) { _ in }
+      XCTAssertTrue(
+        waitUntil { recorder.shownPopovers.first?.isShown == true }, "The popover never appeared"
+      )
+
+      host.window.endSheet(sheetWindow)
+
+      XCTAssertTrue(waitUntil { !isPresented }, "The binding still says the popover is up")
+    }
+
+    @MainActor
     func testPopoverWaitsUntilItsWindowIsOnScreen() {
       let viewController = makeViewController(width: 480, height: 320)
       let window = NSWindow(contentViewController: viewController)
