@@ -6,8 +6,8 @@
   ///
   /// Return a conforming value from the `content` closure of
   /// ``ObjectiveC/NSObject/window(isPresented:onDismiss:content:)`` to show one window, or of
-  /// ``ObjectiveC/NSObject/windows(items:onDismiss:content:)`` to show one for each element of a
-  /// collection. `NSWindow` and `NSWindowController` conform.
+  /// ``ObjectiveC/NSObject/windows(items:onDismiss:content:)-(_,_,(Data.Element)->Content)`` to show
+  /// one for each element of a collection. `NSWindow` and `NSWindowController` conform.
   ///
   /// The protocol has no requirements: AppKitNavigation knows how to show each of these types.
   /// Conforming other types is not supported; presenting one reports an issue and shows nothing.

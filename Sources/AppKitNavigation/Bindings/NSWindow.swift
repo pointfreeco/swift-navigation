@@ -26,8 +26,8 @@ extension NSWindow {
     /// windows and makes it the key window, restoring it first if it is minimized. It does not open
     /// a window that is closed: if the bound value already matches while the window is off screen,
     /// the window receives focus once it is shown. Together with
-    /// ``ObjectiveC/NSObject/windows(items:onDismiss:content:)``, that lets a model open a window
-    /// or bring it back to the front with the same two lines.
+    /// ``ObjectiveC/NSObject/windows(items:onDismiss:content:)-(_,_,(Data.Element)->Content)``,
+    /// that lets a model open a window or bring it back to the front with the same two lines.
     ///
     /// A window that opens comes to the front, too. When a model opens windows and changes the bound
     /// value in one go, the window it names has the last word, whichever comes first. Setting the

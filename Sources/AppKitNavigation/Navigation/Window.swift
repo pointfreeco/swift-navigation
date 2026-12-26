@@ -65,7 +65,7 @@
     /// The window behaves as with ``window(isPresented:onDismiss:content:)``. If the item's
     /// identity changes, the window closes, and once it has left the screen, a window for the new
     /// item opens. To have a window for each of several items at once, use
-    /// ``windows(items:onDismiss:content:)``.
+    /// ``windows(items:onDismiss:content:)-(_,_,(Data.Element)->Content)``.
     ///
     /// - Parameters:
     ///   - item: A binding to an optional source of truth for the window. While it holds a value,
@@ -239,7 +239,8 @@
     /// Shows a window for each element of a collection that a binding holds, passing the content a
     /// binding to the element.
     ///
-    /// The windows behave as with ``windows(items:onDismiss:content:)``.
+    /// The windows behave as with
+    /// ``windows(items:onDismiss:content:)-(_,_,(Data.Element)->Content)``.
     ///
     /// - Parameters:
     ///   - items: A binding to the elements to show windows for.
@@ -264,7 +265,8 @@
     /// Shows a window for each element of a collection that a binding holds, telling elements apart
     /// by the identifier at a key path.
     ///
-    /// The windows behave as with ``windows(items:onDismiss:content:)``. Pass `\.self` for a
+    /// The windows behave as with
+    /// ``windows(items:onDismiss:content:)-(_,_,(Data.Element)->Content)``. Pass `\.self` for a
     /// collection of plain identifiers.
     ///
     /// - Parameters:
@@ -292,7 +294,8 @@
     /// Shows a window for each element of a collection that a binding holds, telling elements apart
     /// by the identifier at a key path and passing the content a binding to the element.
     ///
-    /// The windows behave as with ``windows(items:onDismiss:content:)``.
+    /// The windows behave as with
+    /// ``windows(items:onDismiss:content:)-(_,_,(Data.Element)->Content)``.
     ///
     /// - Parameters:
     ///   - items: A binding to the elements to show windows for.
