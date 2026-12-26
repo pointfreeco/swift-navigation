@@ -97,7 +97,7 @@ App 退出时系统会逐个关闭窗口。这不是用户在关窗，所以不�
 
 ### 修 `modal` 与 `modalSession`
 
-显示普通窗口之前，把 `isReleasedWhenClosed` 设成 `false`：窗口由库持有，AppKit 不该再释放一次。独立窗口同样处理。退出时不写回这一条，`modalSession` 也一起改。
+显示普通窗口之前，把 `isReleasedWhenClosed` 设成 `false`：窗口由库持有，AppKit 不该再释放一次。独立窗口和以窗口为内容的 `sheet` 同样处理。
 
 ### 非目标
 
@@ -111,16 +111,19 @@ App 退出时系统会逐个关闭窗口。这不是用户在关窗，所以不�
 
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
-| `Sources/AppKitNavigation/Internal/WindowCloseObserver.swift` · `WindowCloseObserver` | 新增 | 窗口关闭并下屏后调用一次闭包；App 退出时不调用；显示前关掉 `isReleasedWhenClosed` | `modalSession` 与独立窗口共用 | 1 |
-| `Sources/AppKitNavigation/Navigation/Modal.swift` · `ModalLoopStyle`、`ModalSessionStyle` | 修改 | 显示前关掉 `isReleasedWhenClosed`；会话改用 `WindowCloseObserver`，删掉 `OneTimeObserver` | 修崩溃；退出时不写回 | 1 |
+| `Sources/AppKitNavigation/Internal/WindowCloseObserver.swift` · `WindowCloseObserver` | 新增 | 窗口关闭并下屏后调用一次闭包；App 退出时不调用 | `modalSession` 与独立窗口共用 | 1 |
+| `Sources/AppKitNavigation/Navigation/WindowBackedContent.swift` · `NSWindow` | 修改 | 加 `appKitNavigationKeepWhenClosed()`，以普通窗口跑 `modal`、挂 `sheet` 之前调用 | 修崩溃 | 1 |
+| `Sources/AppKitNavigation/Navigation/Modal.swift` · `ModalSessionStyle` | 修改 | 显示前同样调用；改用 `WindowCloseObserver`，删掉 `OneTimeObserver` | 修崩溃；共用关窗观察 | 1 |
 | `Sources/AppKitNavigation/Navigation/StandaloneWindowContent.swift` · `StandaloneWindowContent` | 新增 | 公开的标记协议，`NSWindow`、`NSWindowController` 遵循；internal 的 `PresentableStandaloneWindowContent` 写怎么显示、怎么关 | 一个泛型参数接受两种内容，又不接受 `NSAlert` | 2 |
 | `Sources/AppKitNavigation/Navigation/Window.swift` · `NSObject` | 新增 | `window(…)` 五个重载，`windows(items:…)` 四个重载 | 主功能 | 2、3 |
 | 同上 · `StandaloneWindowStyle` | 新增 | 私有，实现 `PresentationStyle` | 复用现有的生命周期 | 2 |
 | `Sources/AppKitNavigation/Navigation/Dismiss.swift` · `NSWindowController` | 修改 | 遵循 `DismissActionHost` | 控制器里的内容也能调 `traitCollection.dismiss()` | 2 |
 | `Sources/AppKitNavigation/Navigation/WindowCollectionPresenter.swift` · `WindowCollectionPresenter` | 新增 | 跟随集合，每个标识各建一个 `BindingPresenter` | 一项一个窗口 | 3 |
-| `Sources/AppKitNavigation/Navigation/BindingPresenter.swift` · `BindingPresenter` | 修改 | 可选：绑定为空且内容已下屏时离开宿主，并告诉创建者；宿主的弹出者列表改成 internal | 关掉的项不能一直挂在宿主上 | 3 |
+| `Sources/AppKitNavigation/Navigation/BindingPresenter.swift` · `BindingPresenter` | 修改 | 可选的 `onRunningEmpty`：绑定为空且内容已下屏时离开宿主，并告诉创建者；往宿主上加、减弹出者改成 internal 方法 | 关掉的项不能一直挂在宿主上 | 3 |
 | `Sources/AppKitNavigation/Bindings/NSWindow.swift` · `NSWindow` | 新增 | `bind(focus:equals:)`、`bind(focus:)`、`unbindFocus()`，私有的 `WindowFocusObserver` | 焦点与提到最前 | 4 |
-| `Tests/AppKitNavigationTests/ModalPresentationTests.swift` | 修改 | 两条回归测试：普通窗口关掉后不被多释放；退出时不写回 | 覆盖步骤 1 | 1 |
+| 同上 · `WindowFocusBatch` | 新增 | 一次打开几个窗口时，等都开了再看谁有焦点 | 状态指定的窗口不被后开的盖过 | 4 |
+| `Sources/AppKitNavigation/Internal/NotificationObserver.swift` · `NotificationObserver` | 修改 | 可以不限定发送者 | 要听任何窗口的焦点变化 | 4 |
+| `Tests/AppKitNavigationTests/ClosedWindowLifetimeTests.swift` | 新增 | 子进程里关掉默认设置的窗口、带着窗口退出 | 崩溃和退出只能在单独的进程里测 | 1、2 |
 | `Tests/AppKitNavigationTests/StandaloneWindowTests.swift` | 新增 | 单个窗口的测试 | 覆盖步骤 2 | 2 |
 | `Tests/AppKitNavigationTests/WindowCollectionTests.swift` | 新增 | 一项一个窗口的测试 | 覆盖步骤 3 | 3 |
 | `Tests/AppKitNavigationTests/WindowFocusTests.swift` | 新增 | 焦点绑定的测试 | 覆盖步骤 4 | 4 |
@@ -139,9 +142,10 @@ AppKitNavigation
   Navigation/
     BindingPresenter.swift
 ~     BindingPresenter<Style>          can leave its owner once its item is gone
+    WindowBackedContent.swift
+~     NSWindow                         no longer released by AppKit when closed
     Modal.swift
-~     ModalLoopStyle                   window no longer released by AppKit on close
-~     ModalSessionStyle                same, and ignores closes caused by quitting
+~     ModalSessionStyle                shares WindowCloseObserver
 -     OneTimeObserver
 +   Window.swift
 +     NSObject.window(isPresented:) / window(item:)
@@ -158,6 +162,7 @@ AppKitNavigation
 +   NSWindow.swift
 +     NSWindow.bind(focus:equals:) / bind(focus:) / unbindFocus()
 +     WindowFocusObserver
++     WindowFocusBatch                 used by WindowCollectionPresenter
   Internal/
 +   WindowCloseObserver.swift          used by ModalSessionStyle, StandaloneWindowStyle
 ```
@@ -360,6 +365,7 @@ extension RangeReplaceableCollection {
 - 状态变成自己的值时：窗口在屏上或已最小化，立刻 `makeKeyAndOrderFront(nil)`；否则用 `RunLoopWait.until` 等它显示，状态变走就取消。
 - App 不在前台时提到最前，不会成为 key。记下「在等 App 回到前台」；之后如果是别的窗口成为 key，把状态写回 `nil`。
 - 窗口关闭时如果还在等，也写回 `nil`。App 退出时停止观察，不写回。
+- 每个窗口一打开就成为 key。`windows(items:)` 一次打开几个时，包在 `WindowFocusBatch` 里：等都打开了，先把状态指定的那个提到最前，再统一判定谁有焦点。否则后开的会把状态改成自己的值。
 
 ## 影响
 
@@ -378,11 +384,10 @@ extension RangeReplaceableCollection {
 
 ## 落地步骤
 
-1. **修 `modal` 与 `modalSession`，抽出关窗观察** —— `WindowCloseObserver`、`Modal.swift` 与它的测试
+1. **修 `modal` 与 `modalSession`，抽出关窗观察** —— `WindowCloseObserver`、`WindowBackedContent.swift`、`Modal.swift` 与测试
    - 行为：
-     - 用默认设置新建的窗口，经 `modal` 或 `modalSession` 弹出、由用户关掉后，不会被多释放。
-     - App 退出引起的关窗，不清 `modalSession` 的状态，也不调用 `onDismiss`。
-     - 现有的 modal 测试照常通过。
+     - 用默认设置新建的窗口，经 `modal`、`modalSession` 或 `sheet` 弹出、由用户关掉后，不会被多释放。
+     - 现有的 modal 与 sheet 测试照常通过。
 2. **单个窗口** —— `StandaloneWindowContent`、`window(…)` 五个重载、`StandaloneWindowStyle`、`Dismiss.swift` 与测试
    - 行为：
      - 状态变成 `true` 时窗口出现，变成 `false` 时窗口关闭，`onDismiss` 调用一次。
