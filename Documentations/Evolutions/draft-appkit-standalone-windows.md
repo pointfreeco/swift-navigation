@@ -12,7 +12,7 @@
 
 ## 摘要
 
-给 AppKitNavigation 补上独立窗口：一个状态对应一个窗口，数组里每一项各开一个窗口，窗口是不是在最前也能绑定。模型里有值窗口就开着，值没了窗口就关，用户关窗时值自动清掉。App 可以删掉自己存窗口控制器、监听关闭通知、按标识查字典的代码。顺带修一个 bug：用 `modal`、`modalSession` 弹出普通窗口，用户关窗后 App 会崩溃。都是新增，现有调用不用改。
+给 AppKitNavigation 补上独立窗口：一个状态对应一个窗口，数组里每一项各开一个窗口，窗口是不是在最前也能绑定。模型里有值窗口就开着，值没了窗口就关，用户关窗时值自动清掉。App 可以删掉自己存窗口控制器、监听关闭通知、按标识查字典的代码。顺带修两个 bug：用 `modal`、`modalSession` 弹出普通窗口，用户关窗后 App 会崩溃；窗口关了或 sheet 收了，里面 popover 的状态还说开着。都是新增，现有调用不用改。
 
 ## 动机
 
@@ -87,22 +87,23 @@
 
 - 窗口成为接收键盘输入的窗口时，写入对应的值；不再是时，写回 `nil`。挂在它上面的 sheet 接收输入时也算它有焦点。
 - 状态变成对应的值时，把窗口提到最前，最小化的会还原。这就是「再次打开就提到最前」：模型里把那一项加进数组（已经在就不加），再把焦点设成它。
-- 切到别的 App 时写回 `nil`，切回来再写入。所以从菜单栏图标里再次打开时，值一定有变化，窗口一定会被提到最前。
+- 切到别的 App 时写回 `nil`，切回来再写入。所以从菜单栏图标里再次打开、随后激活 App 时，值一定有变化，窗口会被提到最前。
 - 状态已经是对应的值、窗口还没显示的，等它显示时再给它焦点；焦点绑定本身不会打开窗口。
 - 绑定时窗口已经有焦点，而状态是 `nil`，就写入对应的值；状态指着别的窗口时不动它。
 - App 被隐藏时，开着的窗口仍算开着：把状态设成它，App 会重新显示，回到前台后它有焦点。
 - App 不在前台时，窗口先排到前面，等 App 回到前台才真正得到焦点；如果那时用户点的是别的窗口，就写回 `nil`。
 - 把状态设成 `nil` 不会移动任何窗口。
+- 模型在同一处改动里既打开窗口、又点名谁有焦点时，以点名的为准，不论先后，也不论窗口是一项一个还是各有各的绑定。没有点名时，最后打开的有焦点。
 
 ### 退出时不清状态
 
-App 退出时系统会逐个关闭窗口。这不是用户在关窗，所以不写回状态，也不调用 `onDismiss`。模型把「哪些窗口开着」存下来的 App，下次启动时状态有值，窗口自然重新打开；库不另做窗口恢复。
+App 退出时系统会逐个关闭窗口。这不是用户在关窗，所以不写回状态，也不调用 `onDismiss`。用户关掉最后一个窗口、App 因此退出的，状态照常清掉，而且在 App 收到「将要退出」之前就清好。模型把「哪些窗口开着」存下来的 App，下次启动时状态有值，窗口自然重新打开；库不另做窗口恢复。
 
 ### 顺带修的两个旧 bug
 
 显示普通窗口之前，把 `isReleasedWhenClosed` 设成 `false`：窗口由库持有，AppKit 不该再释放一次。独立窗口同样处理。以窗口为内容的 `sheet` 没有这个问题（测试确认过），不改。
 
-带 popover 的窗口关闭后，popover 跟着消失，它的状态却一直说还开着。改成窗口关闭时先关掉 popover。
+带 popover 的窗口关闭、或带 popover 的 sheet 收起后，popover 跟着消失，它的状态却一直说还开着。改成随窗口关掉 popover。
 
 ### 非目标
 
@@ -116,23 +117,24 @@ App 退出时系统会逐个关闭窗口。这不是用户在关窗，所以不�
 
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
-| `Sources/AppKitNavigation/Internal/WindowCloseObserver.swift` · `WindowCloseObserver` | 新增 | 窗口关闭并下屏后调用一次闭包；App 退出时不调用 | `modalSession` 与独立窗口共用 | 1 |
+| `Sources/AppKitNavigation/Internal/WindowCloseObserver.swift` · `WindowCloseObserver` | 新增 | 窗口关闭并下屏后调用一次闭包；App 退出时不调用 | `modalSession`、独立窗口与 popover 共用 | 1 |
 | `Sources/AppKitNavigation/Navigation/WindowBackedContent.swift` · `NSWindow` | 修改 | 加 `appKitNavigationKeepWhenClosed()`，以普通窗口跑 `modal` 之前调用 | 修崩溃 | 1 |
 | `Sources/AppKitNavigation/Navigation/Modal.swift` · `ModalSessionStyle` | 修改 | 显示前同样调用；改用 `WindowCloseObserver`，删掉 `OneTimeObserver` | 修崩溃；共用关窗观察 | 1 |
 | `Sources/AppKitNavigation/Navigation/StandaloneWindowContent.swift` · `StandaloneWindowContent` | 新增 | 公开的标记协议，`NSWindow`、`NSWindowController` 遵循；internal 的 `PresentableStandaloneWindowContent` 写怎么显示、怎么关 | 一个泛型参数接受两种内容，又不接受 `NSAlert` | 2 |
 | `Sources/AppKitNavigation/Navigation/Window.swift` · `NSObject` | 新增 | `window(…)` 五个重载，`windows(items:…)` 四个重载 | 主功能 | 2、3 |
-| 同上 · `StandaloneWindowStyle` | 新增 | 私有，实现 `PresentationStyle` | 复用现有的生命周期 | 2 |
+| 同上 · `StandaloneWindowStyle` | 新增 | 实现 `PresentationStyle` | 复用现有的生命周期 | 2 |
 | `Sources/AppKitNavigation/Navigation/Dismiss.swift` · `NSWindowController` | 修改 | 遵循 `DismissActionHost` | 控制器里的内容也能调 `traitCollection.dismiss()` | 2 |
 | `Sources/AppKitNavigation/Navigation/WindowCollectionPresenter.swift` · `WindowCollectionPresenter` | 新增 | 跟随集合，每个标识各建一个 `BindingPresenter` | 一项一个窗口 | 3 |
 | `Sources/AppKitNavigation/Navigation/BindingPresenter.swift` · `BindingPresenter` | 修改 | 可选的 `onRunningEmpty`：绑定为空且内容已下屏时离开宿主，并告诉创建者；往宿主上加、减弹出者改成 internal 方法 | 关掉的项不能一直挂在宿主上 | 3 |
+| 同上 · `PresentationStyle` | 修改 | 可选的 `begin(_:transaction:willEnd:didEnd:)`：内容一定会结束时先告诉弹出者，提前清状态 | 关掉最后一个窗口会让 App 退出，等下屏再清就晚了 | 2 |
 | `Sources/AppKitNavigation/Bindings/NSWindow.swift` · `NSWindow` | 新增 | `bind(focus:equals:)`、`bind(focus:)`、`unbindFocus()`，私有的 `WindowFocusObserver` | 焦点与提到最前 | 4 |
-| 同上 · `WindowFocusBatch` | 新增 | 一次打开几个窗口时，等都开了再看谁有焦点 | 状态指定的窗口不被后开的盖过 | 4 |
+| 同上 · `WindowFocusUpdate` | 新增 | 私有，等同一处改动到达所有窗口之后，再统一看谁被点名、谁有焦点 | 状态指定的窗口不被后开的盖过 | 4 |
 | `Sources/AppKitNavigation/Internal/NotificationObserver.swift` · `NotificationObserver` | 修改 | 可以不限定发送者 | 要听任何窗口的焦点变化 | 4 |
-| `Sources/AppKitNavigation/Navigation/Popover.swift` · `PopoverStyle`、`PopoverContent` | 修改 | 用 `WindowCloseObserver` 看着 popover 所在的窗口，窗口关闭时关掉 popover | 否则 popover 的状态一直是开着 | 2 |
-| `Tests/AppKitNavigationTests/PopoverPresentationTests.swift` | 修改 | 所在窗口关闭的测试 | `main` 上也有的 bug | 2 |
+| `Sources/AppKitNavigation/Navigation/Popover.swift` · `PopoverStyle`、`PopoverContent` | 修改 | 看着 popover 所在的窗口，窗口关闭、或它作为 sheet 收起时关掉 popover | 否则 popover 的状态一直是开着 | 2 |
+| `Tests/AppKitNavigationTests/PopoverPresentationTests.swift` | 修改 | 所在窗口关闭、所在 sheet 收起的测试 | `main` 上也有的 bug | 2 |
 | `Tests/AppKitNavigationTests/PresentationTestSupport.swift` | 修改 | 加 `whenClosing(_:_:)`、`settle()` | 几个新测试共用 | 2、3、4 |
 | `Tests/AppKitNavigationTests/ClosedWindowLifetimeTests.swift` | 新增 | 默认设置的窗口关掉后，还持有它的人手里的窗口仍在 | 覆盖步骤 1、2 | 1、2 |
-| `Tests/AppKitNavigationTests/QuittingTests.swift` | 新增 | 在子进程里带着打开的、最小化的窗口退出 | 退出只能在单独的进程里测 | 2 |
+| `Tests/AppKitNavigationTests/QuittingTests.swift` | 新增 | 在子进程里带着打开的、最小化的窗口退出；关掉最后一个窗口让 App 退出 | 退出只能在单独的进程里测 | 2 |
 | `Tests/AppKitNavigationTests/StandaloneWindowTests.swift` | 新增 | 单个窗口的测试 | 覆盖步骤 2 | 2 |
 | `Tests/AppKitNavigationTests/WindowCollectionTests.swift` | 新增 | 一项一个窗口的测试 | 覆盖步骤 3 | 3 |
 | `Tests/AppKitNavigationTests/WindowFocusTests.swift` | 新增 | 焦点绑定的测试 | 覆盖步骤 4 | 4 |
@@ -151,11 +153,14 @@ AppKitNavigation
   Navigation/
     BindingPresenter.swift
 ~     BindingPresenter<Style>          can leave its owner once its item is gone
+~     PresentationStyle                can tell early that content is ending
     WindowBackedContent.swift
 ~     NSWindow                         no longer released by AppKit when closed
     Modal.swift
 ~     ModalSessionStyle                shares WindowCloseObserver
 -     OneTimeObserver
+    Popover.swift
+~     PopoverStyle                     closes the popover along with its window
 +   Window.swift
 +     NSObject.window(isPresented:) / window(item:)
 +     NSObject.windows(items:)
@@ -171,9 +176,9 @@ AppKitNavigation
 +   NSWindow.swift
 +     NSWindow.bind(focus:equals:) / bind(focus:) / unbindFocus()
 +     WindowFocusObserver
-+     WindowFocusBatch                 used by WindowCollectionPresenter
++     WindowFocusUpdate                looks at every window at once
   Internal/
-+   WindowCloseObserver.swift          used by ModalSessionStyle, StandaloneWindowStyle
++   WindowCloseObserver.swift          used by ModalSessionStyle, StandaloneWindowStyle, PopoverStyle
 ```
 
 一项一个窗口，从打开到用户关窗：
@@ -187,9 +192,11 @@ model.openLogs.append(id)
 
 user clicks the close button
   -> NSWindow.willClose
-  -> WindowCloseObserver (waits until off screen; silent while the app quits)
-  -> BindingPresenter.didEnd
+  -> WindowCloseObserver (silent while the app quits)
+  -> BindingPresenter.willEnd
        -> $openLogs[id] = nil          the element leaves the array
+     ... until the window is off screen
+  -> BindingPresenter.didEnd
        -> onDismiss(id)
        -> leaves its owner             nothing is kept for a closed window
 ```
@@ -197,10 +204,13 @@ user clicks the close button
 窗口的焦点：
 
 ```text
-model.focusedLog = id  --observe-->  makeKeyAndOrderFront
-didBecomeKey / didResignKey (any window)
-  -> has focus?  isKeyWindow, or one of its sheets is
-  -> changed     -> write id / nil
+model.focusedLog = id  --observe-->  requested  --+
+didBecomeKey / didResignKey (any window)  --------+
+                                                  v
+WindowFocusUpdate, once on the main queue behind the re-runs of observe
+  1. a requested window that is open  -> makeKeyAndOrderFront
+  2. has focus?  isKeyWindow, or one of its sheets is
+     changed     -> write id / nil
 ```
 
 ## 界面原型图
@@ -223,7 +233,7 @@ didBecomeKey / didResignKey (any window)
 └───────────────────────────────────────────────────────────────────────┘
 ┌─ + FruitWindowController : NSWindowController ─┐
 │ Apple                                          │
-│   messageLabel : NSTextField                   │
+│   message (makeMessageView)                    │
 │   [Open the next fruit]  [Close all]           │
 └────────────────────────────────────────────────┘
 ```
@@ -243,7 +253,7 @@ didBecomeKey / didResignKey (any window)
 +     FormRow "Front window"
 +       frontWindowLabel : NSTextField value: model.frontFruit
 + FruitWindowController : NSWindowController
-+   messageLabel : NSTextField
++   NSTextField "message"              from makeMessageView
 +   NSButton "Open the next fruit"     action: model.open(fruit.next)
 +   NSButton "Close all"               empties model.openFruits
 ```
@@ -347,8 +357,16 @@ windows(items: $model.openLogs, id: \.self) { [unowned self] entityID in
 
 `WindowCloseObserver` 同时听两个通知：
 
-- `NSWindow.willCloseNotification`（只听这个窗口）：停止观察，用 `RunLoopWait.until` 等窗口下屏，再调用闭包。最小化的窗口本来就不在屏上，也要等 `close()` 返回之后：在通知里就换内容，同一个窗口刚显示又会被 AppKit 收走。
-- `NSApplication.willTerminateNotification`：停止观察，不调用闭包。它先于各窗口的关闭通知到达。`applicationShouldTerminate(_:)` 拒绝退出时，它不会发出，窗口照常跟随状态。
+- `NSWindow.willCloseNotification`（只听这个窗口）：先调用 `willClose`，再用 `RunLoopWait.until` 等窗口下屏，然后调用 `didClose`。最小化的窗口本来就不在屏上，也要等 `close()` 返回之后：在通知里就换内容，同一个窗口刚显示又会被 AppKit 收走。
+- `NSApplication.willTerminateNotification`：窗口还没开始关的，停止观察，什么都不调用，它先于各窗口的关闭通知到达；窗口已经被用户关掉、还在等下屏的，立刻调用 `didClose`。`applicationShouldTerminate(_:)` 拒绝退出时，它不会发出，窗口照常跟随状态。
+
+用户关窗时，状态在 `willClose` 里就清掉，`onDismiss` 等到 `didClose`。App 设成「关掉最后一个窗口就退出」时，退出可能赶在下一次等待之前，而 App 多半在 `applicationWillTerminate(_:)` 里保存模型，那时状态必须已经是对的。
+
+窗口关闭时一起结束的东西：
+
+- 它的 sheet，连同 sheet 上的 sheet。由视图控制器弹出的 sheet 要让弹出者 `dismiss`，直接 `endSheet` 会让视图控制器一直算作已弹出。
+- 窗口里各个视图控制器弹出的 popover 等。从视图树上找视图控制器（视图的 `nextResponder`），窗口没有设 `contentViewController` 也找得到。
+- 用 `popover(isPresented:)` 弹出的 popover 自己看着所在的窗口，不靠窗口来关。
 
 ### 集合里的一项
 
@@ -369,12 +387,15 @@ extension RangeReplaceableCollection {
 
 ### 窗口有没有焦点
 
-- 判定：`isKeyWindow`，或者 `sheets` 里有一个有焦点。popover 出现时窗口仍是 key，不用另外处理。sheet 出现的一瞬间，父窗口已经报告失去焦点，`NSApp.keyWindow` 也已是 sheet，sheet 自己的 `isKeyWindow` 却还是 `false`，所以还要看 `NSApp.keyWindow` 是不是它，否则状态会闪一下 `nil`。
-- 任何窗口发出 `didBecomeKey`、`didResignKey` 时重新判定，变了才写。`didResignKey` 先到，写回 `nil` 时只在状态仍是自己的值才写，所以从一个绑定的窗口切到另一个，最后留下的是新窗口的值。
-- 状态变成自己的值时：窗口在屏上、已最小化，或者 App 隐藏前是开着的，立刻 `makeKeyAndOrderFront(nil)`；否则用 `RunLoopWait.until` 等它显示，状态变走就取消。
+- 判定：`isKeyWindow`，或者 `sheets` 里有一个有焦点。popover 出现时窗口仍是 key，不用另外处理。
+- **不当场写，统一看一次**：任何窗口发出 `didBecomeKey`、`didResignKey`，或者状态点了某个窗口的名，都只登记。`WindowFocusUpdate` 在主队列上排一次，排在已经入队的 `observe` 重跑后面，然后先把被点名、已经打开的窗口提到最前，再逐个判定谁有焦点，变了才写。这样：
+  - 每个窗口一打开就成为 key，但一处改动里开的几个窗口，最后只看结果，点名的不会被后开的盖过；
+  - sheet 出现和收起的一瞬间，父窗口短暂失去焦点又拿回来，状态不会闪一下 `nil`；
+  - 窗口得到焦点之后、写回之前，模型又点名了别的窗口，以模型的为准，这一次先不写。
+- 绑定自己写进状态的值也会让 `observe` 重跑。看上次报告的结果来分辨：已经报告过有焦点的，不当成点名，否则用户刚切到别的窗口又会被拉回来。
+- 被点名的窗口在屏上、已最小化，或者 App 隐藏前是开着的，才提到最前；否则用 `RunLoopWait.until` 等它显示，状态变走就取消。
 - App 不在前台时提到最前，不会成为 key。记下「在等 App 回到前台」；之后如果是别的窗口成为 key，把状态写回 `nil`。
-- 窗口关闭时如果还在等，也写回 `nil`。App 退出时停止观察，不写回。
-- 每个窗口一打开就成为 key。`windows(items:)` 一次打开几个时，包在 `WindowFocusBatch` 里：等都打开了，先把状态指定的那个提到最前，再统一判定谁有焦点。否则后开的会把状态改成自己的值。
+- 窗口关闭时当场写回 `nil`，因为等到统一看的时候窗口可能已经释放。App 退出时停止观察，不写回。
 
 ## 影响
 
@@ -389,7 +410,7 @@ extension RangeReplaceableCollection {
 
 ### 文档与示例
 
-发版说明要写：新增独立窗口与窗口焦点的绑定；修复 `modal`、`modalSession` 里普通窗口关闭后的崩溃。
+发版说明要写：新增独立窗口与窗口焦点的绑定；修复 `modal`、`modalSession` 里普通窗口关闭后的崩溃；修复窗口关闭或 sheet 收起后，里面 popover 的状态没有清掉。
 
 ## 落地步骤
 
@@ -397,7 +418,7 @@ extension RangeReplaceableCollection {
    - 行为：
      - 用默认设置新建的窗口，经 `modal` 或 `modalSession` 弹出、由用户关掉后，不会被多释放。
      - 现有的 modal 与 sheet 测试照常通过。
-2. **单个窗口** —— `StandaloneWindowContent`、`window(…)` 五个重载、`StandaloneWindowStyle`、`Dismiss.swift` 与测试
+2. **单个窗口** —— `StandaloneWindowContent`、`window(…)` 五个重载、`StandaloneWindowStyle`、`Dismiss.swift`、`Popover.swift` 与测试
    - 行为：
      - 状态变成 `true` 时窗口出现，变成 `false` 时窗口关闭，`onDismiss` 调用一次。
      - 用户关窗时状态先清掉，窗口下屏后才调用 `onDismiss`。
@@ -409,9 +430,10 @@ extension RangeReplaceableCollection {
      - 宿主释放时窗口关闭。
      - 取消 token 后窗口留着，用户关闭时仍清状态。
      - 同一个窗口最小化后换标识，会为新的一项重新显示。
-     - 由状态关窗时，挂着的 sheet、sheet 上的 sheet、内容视图控制器弹出的 sheet，状态都清掉。
-     - 窗口关闭时，里面的 popover 和内容视图控制器弹出的 popover，状态都清掉，不论谁关的窗口。
+     - 由状态关窗时，挂着的 sheet、sheet 上的 sheet 和 popover、视图控制器弹出的 sheet，状态都清掉；窗口不认识那个视图控制器也一样。
+     - 窗口关闭时，里面的 popover 和视图控制器弹出的 popover，状态都清掉，不论谁关的窗口。
      - App 退出时不清状态、不调用 `onDismiss`，最小化的窗口也一样。
+     - 用户关掉最后一个窗口、App 因此退出时，`applicationWillTerminate(_:)` 里看到的状态已经清掉。
      - 打开 `AppKitPlus` trait 时，窗口与控制器的内容都能用 `traitCollection.dismiss()` 关窗。
 3. **一项一个窗口** —— `WindowCollectionPresenter`、`BindingPresenter`、`windows(items:…)` 四个重载与测试
    - 行为：
@@ -429,8 +451,11 @@ extension RangeReplaceableCollection {
      - 窗口成为 key 时写入值，不再是时写回 `nil`。
      - 从一个绑定的窗口切到另一个，状态留下新窗口的值。
      - 状态变成某个窗口的值，那个窗口提到最前；最小化的会还原。
-     - 挂在窗口上的 sheet 接收键盘时，状态不变。
-     - 状态已是自己的值而窗口还没显示，显示时得到焦点；几个窗口一起打开时，得到焦点的是状态指定的那个。
+     - 挂在窗口上的 sheet 接过键盘、交还键盘时，状态不变，中间也不闪。
+     - 状态已是自己的值而窗口还没显示，显示时得到焦点。
+     - 几个窗口一起打开时，得到焦点的是状态指定的那个，窗口各有各的绑定也一样。
+     - 同一处改动里打开一个窗口、点名另一个已经开着的，得到焦点的是被点名的，不论先后。
+     - 用户切换窗口之后，绑定自己写回的值不会把窗口拉回来。
      - App 不在前台时提到最前，回到前台后别的窗口成为 key，状态写回 `nil`。
      - App 被隐藏时设状态，回到前台后那个窗口有焦点；没打开过的窗口不会因此出现。
      - 绑定时窗口已有焦点，状态写入它的值；状态指着别的窗口时不动。
@@ -464,3 +489,5 @@ extension RangeReplaceableCollection {
 | 2026-12-26 | 内容用新的标记协议，不复用 `WindowBackedContent` | 复用就得接受 `NSAlert`，而警告框当独立窗口显示时按钮不起作用；写成两套重载则有 18 个 |
 | 2026-12-26 | 退出时不清状态，也不接 `NSWindowRestoration` | 小实验发现退出会逐个关窗；状态留得住，App 存下模型就能恢复窗口 |
 | 2026-12-26 | Accepted | 用户批准，开始实现。可选工序：各步按顺序在当前会话里做，不同时做、不交给 subagent |
+| 2026-12-26 | 焦点变化不当场写，等同一处改动到达所有窗口后统一看一次 | 否了「只在 `windows(items:)` 打开几个窗口时合并」：分开绑定的窗口、点名已经开着的窗口，照样会被后开的盖过 |
+| 2026-12-26 | 窗口关闭时，里面弹出的 sheet、popover 一起结束 | AppKit 只让它们下屏，不通知弹出者，状态会一直说还开着；popover 的问题 `main` 上就有，一并修 |
