@@ -419,8 +419,9 @@
       }
 
       XCTAssertTrue(waitUntil { !isPresented }, "Closing the window did not write 'false' back")
-      spinRunLoop(for: 0.3)
-      XCTAssertNil(shownController, "The controller is still held after its window closed")
+      XCTAssertTrue(
+        waitUntil { shownController == nil }, "The controller is still held after its window closed"
+      )
     }
 
     /// An app that keeps its window controller finds the window the way the user left it.
